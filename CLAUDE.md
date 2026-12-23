@@ -26,3 +26,4 @@ Microbial phase only. Read `docs/microbial-phase.md` before changing gameplay. B
 - **Pro-plan discipline:** Stay concise and avoid unnecessary agents. Give routine subtasks (UI, tests, boilerplate) to Sonnet 5.6 (`claude-sonnet-5-6`); keep core 3D and architecture work on Opus 5.6 (`claude-opus-5-6`). Leave Agent Teams off.
 - **Parallel safety:** With 2 Worktree sessions, each session owns separate folders under `src/`. Only one session at a time edits shared files (`src/App.tsx`, `src/game/`, `package.json`, lockfile, configs).
 - **MCP:** Do not add external MCP servers unless I ask.
+- **Git:** After finishing any code changes, commit and push them to `main` on `maxsafir/BrineFolk` so I can pull the latest version. Run `npm run build` first, bring in the latest `main` before pushing, and never force-push. The repository is public, so check that nothing private is in the commit.
