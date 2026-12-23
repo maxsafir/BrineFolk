@@ -1,36 +1,24 @@
 import { Canvas } from '@react-three/fiber'
-import { Physics } from '@react-three/rapier'
-import { Suspense } from 'react'
-import { useProgress } from './game/store'
-import { Microbe } from './microbe/Microbe'
-import { GeneBuilder } from './ui/GeneBuilder'
+import { EditorScene } from './editor/EditorScene'
+import { EditorUI } from './editor/EditorUI'
+import { useGame } from './game/store'
+import { Backdrop } from './scene/Backdrop'
+import { GameScene } from './scene/GameScene'
 import { Hud } from './ui/Hud'
-import { Hunter } from './water/Hunter'
-import { Motes } from './water/Motes'
-import { Partner } from './water/Partner'
-import { Atmosphere, Grains } from './water/Water'
+import { End, Title } from './ui/Screens'
 
 export function App() {
-  const { builderOpen } = useProgress()
-
+  const { mode } = useGame()
   return (
     <>
-      <Canvas camera={{ position: [0, 2.2, 7], fov: 55 }}>
-        <Atmosphere />
-        <Suspense fallback={null}>
-          <Physics gravity={[0, 0, 0]} paused={builderOpen}>
-            <group visible={!builderOpen}>
-              <Grains />
-              <Motes />
-              <Partner />
-              <Hunter home={[-13, 0, -9]} />
-              <Hunter home={[10, 2, 2]} />
-            </group>
-            <Microbe />
-          </Physics>
-        </Suspense>
+      <Canvas camera={{ position: [0, 0, 15], fov: 40, near: 0.1, far: 80 }} dpr={[1, 2]}>
+        <Backdrop />
+        {mode === 'edit' ? <EditorScene /> : <GameScene />}
       </Canvas>
-      {builderOpen ? <GeneBuilder /> : <Hud />}
+      {mode === 'title' && <Title />}
+      {mode === 'play' && <Hud />}
+      {mode === 'edit' && <EditorUI />}
+      {mode === 'end' && <End />}
     </>
   )
 }

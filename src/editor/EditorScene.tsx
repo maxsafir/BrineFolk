@@ -1,0 +1,255 @@
+import { useFrame, useThree } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
+import { DoubleSide, Mesh, MeshBasicMaterial, Plane, Raycaster, Vector2, Vector3, type BufferGeometry, type Group } from 'three'
+import { bodyMesh, creatureGeometry, placePart } from '../creature/build'
+import { LIMITS, RINGS, newPartId, type Part, type PartType } from '../creature/design'
+import { creatureMaterial, dress } from '../creature/material'
+import { partShape } from '../creature/parts'
+import { centerAt, locate, pointAt, radiusAt, xAt } from '../creature/surface'
+import { play } from '../game/audio'
+import { getGame, useGame } from '../game/store'
+import { Specks } from '../scene/Bits'
+import { canAfford, carry, changePart, forget, getEditor, hands, refuse, remember, removePart, setDesign, setEditor, useEditor } from './state'
+
+const SNAP = 0.55
+
+/** The live creature on its turntable, and all pointer work for moving parts. */
+export function EditorScene() {
+  const { design } = useGame()
+  const { tab } = useEditor()
+  const { camera, gl, size } = useThree()
+  const table = useRef<Group>(null)
+  const floating = useRef<Mesh>(null)
+  const turn = useRef({ x: 0.12, y: -0.35, dragging: false })
+  const material = useMemo(() => creatureMaterial(getGame().design), [])
+  const bodyProxy = useMemo(() => new Mesh(undefined, new MeshBasicMaterial({ side: DoubleSide })), [])
+  const geometry = creatureGeometry(design)
+
+  // Edited bodies are short-lived, so free each one when the next replaces it.
+  const last = useRef<BufferGeometry | null>(null)
+  useEffect(() => {
+    dress(material, design)
+    const old = last.current
+    last.current = geometry
+    if (old && old !== geometry) old.dispose()
+  }, [design, geometry, material])
+
+  useEffect(() => {
+    bodyProxy.geometry.dispose()
+    bodyProxy.geometry = bodyMesh(design.body).build()
+  }, [design.body, bodyProxy])
+
+  useEffect(() => {
+    camera.position.set(0, -0.25, 9)
+    camera.rotation.set(0, 0, 0)
+  }, [camera])
+
+  useEffect(() => {
+    const canvas = gl.domElement
+    const ray = new Raycaster()
+    const pointer = new Vector2()
+    const facing = new Plane(new Vector3(0, 0, 1), 0)
+    const spot = new Vector3()
+    let lastX = 0
+    let lastY = 0
+
+    const aim = (x: number, y: number) => {
+      const box = canvas.getBoundingClientRect()
+      pointer.set(((x - box.left) / box.width) * 2 - 1, 1 - ((y - box.top) / box.height) * 2)
+      ray.setFromCamera(pointer, camera)
+    }
+
+    /** Finds the skin under the pointer, or just beside it. */
+    const findSkin = () => {
+      const group = table.current!
+      group.updateWorldMatrix(true, false)
+      bodyProxy.matrixWorld.copy(group.matrixWorld)
+      const { body } = getGame().design
+      const hit = ray.intersectObject(bodyProxy, false)[0]
+      if (hit) return locate(body, group.worldToLocal(hit.point.clone()))
+      ray.ray.intersectPlane(facing, spot)
+      const local = group.worldToLocal(spot.clone())
+      const place = locate(body, local)
+      return pointAt(body, place.t, place.a).distanceTo(local) < SNAP ? place : null
+    }
+
+    /** The part whose place on screen is closest to the pointer. */
+    const findPart = (x: number, y: number): Part | null => {
+      const box = canvas.getBoundingClientRect()
+      const { body, parts } = getGame().design
+      let best: Part | null = null
+      let nearest = 46
+      for (const item of parts) {
+        for (const mirror of [false, true]) {
+          const { position, normal } = placePart(body, item, mirror)
+          const world = table.current!.localToWorld(position.addScaledVector(normal, 0.28 * item.size))
+          const depth = world.z
+          world.project(camera)
+          const dx = ((world.x + 1) / 2) * box.width + box.left - x
+          const dy = ((1 - world.y) / 2) * box.height + box.top - y
+          const distance = Math.hypot(dx, dy) - depth * 6
+          if (distance < nearest) {
+            best = item
+            nearest = distance
+          }
+        }
+      }
+      return best
+    }
+
+    const follow = (x: number, y: number) => {
+      if (!carry.part) return
+      aim(x, y)
+      const place = findSkin()
+      const { design: now } = getGame()
+      if (place) {
+        // Nudge onto the middle line when close to it, so single parts are easy.
+        const z = pointAt(now.body, place.t, place.a).z
+        const a = Math.abs(z) < 0.1 ? (Math.abs(place.a) < Math.PI / 2 ? 0 : Math.PI) : place.a
+        const moved = { ...carry.part, t: place.t, a }
+        const others = now.parts.filter((p) => p.id !== moved.id)
+        if (!carry.attached) play('tick')
+        carry.part = moved
+        carry.attached = true
+        setDesign({ ...now, parts: [...others, moved] })
+      } else {
+        if (carry.attached) removePart(carry.part.id)
+        carry.attached = false
+        ray.ray.intersectPlane(new Plane(new Vector3(0, 0, 1), -1.4), spot)
+        floating.current?.position.copy(spot)
+      }
+    }
+
+    const start = (item: Part, isNew: boolean) => {
+      remember()
+      carry.part = item
+      carry.isNew = isNew
+      carry.attached = !isNew
+      if (floating.current) floating.current.geometry = partShape(item.type, item.form).build()
+      setEditor({ selected: null, preview: null })
+    }
+
+    const release = () => {
+      turn.current.dragging = false
+      const { part, attached } = carry
+      if (!part) return
+      carry.part = null
+      if (attached) {
+        setEditor({ selected: part.id })
+        play('place')
+      } else {
+        if (carry.isNew) forget()
+        play('remove')
+      }
+    }
+
+    const down = (e: PointerEvent) => {
+      if (e.button !== 0) return
+      lastX = e.clientX
+      lastY = e.clientY
+      const item = getEditor().tab === 'parts' ? findPart(e.clientX, e.clientY) : null
+      if (item) start(item, false)
+      else {
+        turn.current.dragging = getEditor().tab !== 'shape'
+        setEditor({ selected: null })
+      }
+    }
+    const move = (e: PointerEvent) => {
+      if (carry.part) follow(e.clientX, e.clientY)
+      else if (turn.current.dragging) {
+        turn.current.y += (e.clientX - lastX) * 0.008
+        turn.current.x = Math.max(-1.2, Math.min(1.2, turn.current.x + (e.clientY - lastY) * 0.006))
+      } else if (e.target === canvas && getEditor().tab === 'parts') canvas.style.cursor = findPart(e.clientX, e.clientY) ? 'grab' : 'default'
+      lastX = e.clientX
+      lastY = e.clientY
+    }
+    const wheel = (e: WheelEvent) => {
+      const { selected } = getEditor()
+      const item = getGame().design.parts.find((p) => p.id === selected)
+      if (!item) return
+      const next = Math.max(LIMITS.size[0], Math.min(LIMITS.size[1], item.size - Math.sign(e.deltaY) * 0.06))
+      if (next !== item.size && !changePart(item.id, { size: next })) refuse()
+    }
+
+    const fresh = (type: PartType): Part | null => {
+      const item: Part = { id: newPartId(), type, form: 0, t: 0.6, a: 0, size: 1, spin: 0 }
+      if (canAfford(item) && getGame().design.parts.length < LIMITS.parts) return item
+      refuse()
+      return null
+    }
+    hands.grab = (type, x, y) => {
+      const item = fresh(type)
+      if (!item) return
+      start(item, true)
+      follow(x, y)
+    }
+    // For the keyboard: puts the part on at once, in a sensible place.
+    hands.drop = (type) => {
+      const item = fresh(type)
+      if (!item) return
+      remember()
+      const place = { rasp: [1, 0], snapper: [1, 0], siphon: [1, 0], whip: [0, 0], eye: [0.76, 0.9] }[type as string] ?? [0.5, 0]
+      const placed = { ...item, t: place[0], a: place[1] }
+      setDesign({ ...getGame().design, parts: [...getGame().design.parts, placed] })
+      setEditor({ selected: placed.id })
+      play('place')
+    }
+
+    canvas.addEventListener('pointerdown', down)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', release)
+    window.addEventListener('pointercancel', release)
+    canvas.addEventListener('wheel', wheel, { passive: true })
+    return () => {
+      canvas.style.cursor = 'default'
+      canvas.removeEventListener('pointerdown', down)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', release)
+      window.removeEventListener('pointercancel', release)
+      canvas.removeEventListener('wheel', wheel)
+    }
+  }, [camera, gl, bodyProxy])
+
+  const point = useMemo(() => new Vector3(), [])
+  useFrame(({ camera: cam }, rawDelta) => {
+    const group = table.current
+    if (!group) return
+    const ease = 1 - Math.exp(-10 * Math.min(rawDelta, 0.1))
+    const flat = tab === 'shape'
+    group.rotation.x += ((flat ? 0 : turn.current.x) - group.rotation.x) * ease
+    group.rotation.y += ((flat ? 0 : turn.current.y) - group.rotation.y) * ease
+    const fit = Math.min(1.25, 3.4 / getGame().design.body.length) * Math.min(1, size.width / size.height / 1.35)
+    group.scale.setScalar(group.scale.x + (fit - group.scale.x) * ease)
+    material.uniforms.uSwim.value = 0.12
+    if (floating.current) floating.current.visible = carry.part !== null && !carry.attached
+
+    // Pin the on-screen handles to the body.
+    const { body, parts } = getGame().design
+    for (const element of document.querySelectorAll<HTMLElement>('[data-pin]')) {
+      const [kind, index] = element.dataset.pin!.split(':')
+      const i = Number(index)
+      const t = 0.06 + (i / (RINGS - 1)) * 0.88
+      if (kind === 'part') {
+        const item = parts.find((p) => p.id === i)
+        if (!item) continue
+        const { position, normal } = placePart(body, item)
+        point.copy(position).addScaledVector(normal, 0.3 * item.size)
+      } else if (kind === 'width') point.set(xAt(body, t), centerAt(body, t) + radiusAt(body, t) + 0.12, 0)
+      else if (kind === 'curve') point.set(xAt(body, t), centerAt(body, t), 0)
+      else point.set(xAt(body, 1) + 0.3, centerAt(body, 1), 0)
+      group.localToWorld(point).project(cam)
+      element.style.transform = `translate(${((point.x + 1) / 2) * size.width}px, ${((1 - point.y) / 2) * size.height}px) translate(-50%, -50%)`
+      element.style.visibility = 'visible'
+    }
+  })
+
+  return (
+    <>
+      <Specks />
+      <group ref={table}>
+        <mesh geometry={geometry} material={material} frustumCulled={false} />
+      </group>
+      <mesh ref={floating} material={material} visible={false} rotation={[0.3, -0.3, 0]} />
+    </>
+  )
+}

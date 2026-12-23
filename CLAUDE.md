@@ -2,20 +2,22 @@
 
 An original 3D creature-evolution game for the browser. It is inspired by the genre; its name, creatures, art, levels, story, text and audio are our own. Do not copy them from Spore or any other game.
 
-Stack: TypeScript, Vite, React Three Fiber / Three.js, Rapier physics.
+Stack: TypeScript, Vite, React Three Fiber / Three.js, Rapier physics (used directly through `@dimforge/rapier3d-compat`).
 
 ## Current scope
-Microbial phase only. Read `docs/microbial-phase.md` before changing gameplay. Back new biology with a source there, and list anything invented as invented. Every gene needs a visible change on the body, at least one gain and one cost, and plain words instead of jargon. Do not start later phases until I ask.
+Microbial phase only. Read `docs/microbial-phase.md` before changing gameplay. Back new biology with a source there, and list anything invented as invented. Every part needs a clear shape, a real effect in the world and a price. Prefer pictures to words on screen. Designs are never changed in place, because meshes and stats are cached by design. Do not start later phases until I ask.
 
 ## Commands
 - `npm run dev`: local server
 - `npm run build`: type check and production build
 
 ## Layout
-- `src/microbe/`: the player's cell, its controls and physics
-- `src/water/`: environment, food, other cells
-- `src/game/`: shared state, energy rules, and gene data (`genes.ts`)
-- `src/ui/`: HTML overlay, no Three.js imports
+- `src/creature/`: designs as data, part shapes, body surface, paint shader, what parts do
+- `src/sim/`: the living world on Rapier, with no drawing code
+- `src/scene/`: draws the world
+- `src/editor/`: the creature editor
+- `src/game/`: saved progress and generated sound
+- `src/ui/`: title, in-game display, icons, styles
 - `src/App.tsx`: wires the modules together
 
 ## Rules

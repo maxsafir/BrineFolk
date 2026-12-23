@@ -2,58 +2,50 @@
 
 This is the only phase in scope for now. Later phases are not designed yet.
 
-The player is one cell in the water between mineral grains. They follow scent to food, avoid hunters, divide, choose which gene change to keep, and take in a green cell that becomes a living partner.
+You are one cell on the dark floor of the sea. You eat, grow and rise through five layers of water to the sunlit surface. Each time you outgrow a layer, everything around you shrinks: the giants of one layer are the snacks of the next.
+
+## Original by design
+
+The game is its own work. Do not copy Spore's name, interface, creatures, parts, art, music, levels or text, or those of any other game. Our own choices are the side-on view, the climb toward light, the five layers, the jelly bodies with visible insides, the part shapes, the names and the generated sound.
+
+Broad ideas we learned from:
+
+- **Spore:** build with your hands, see it at once, and let parts do things. [Review](https://www.gamedeveloper.com/game-platforms/analysis-integrated-character-creation-in-spore)
+- **Modern Warfare (2019):** change a part's form instead of climbing levels, with [a price for every gain](https://www.gamesradar.com/call-of-duty-modern-warfare-gunsmith-system).
+- **Plague Inc:** [new abilities can turn up mid-run](https://plagueinc.wiki.gg/wiki/Mutation). Here you soak up genes from creatures you beat.
+
+## Creature editor
+
+- **Parts:** 12 parts with 3 forms each. Drag them on, move them, size them and spin them. Parts off the middle line come in pairs.
+- **Body:** 6 thickness grips, 6 bend grips, length and depth.
+- **Paint:** 3 colors, 8 patterns and a pattern size.
+- **Place matters:** tails push best pointing straight back, sun catchers work best on top, spikes hurt what touches their tips, and a mouth only bites what is in front of it.
+- **Words:** pictures and meters carry the meaning. Names appear only on hover and to screen readers.
 
 ## Evidence and what the game does with it
 
-| What research shows | In the game | Status |
-| --- | --- | --- |
-| At a microbe's scale water's drag swamps inertia. A bacterium that stops pushing coasts only about 0.1 ångström. [1] | The cell stops the instant you stop swimming. | Built |
-| Back-and-forth strokes go nowhere at that scale; a turning corkscrew does work. [1] | The tail is a rotating helix. | Built |
-| *E. coli* finds food by comparing scent now with a short memory of it, and keeps going longer when it improves. [2] | The core glows while scent is rising. There is no map or arrow. | Built |
-| Prey size is a basic limit on what a protist can eat; prey that is far too big or too small is unavailable to it. [3] | Body shape changes how hard the cell is to swallow. Eating other cells comes later. | Partly built |
-| Mitochondria and plastids descend from bacteria that came to live inside other cells. [4] | Taking in the green cell halves energy use and adds income from light. | Built |
-| Under predation by *Paramecium*, 2 of 5 populations of a single-celled alga evolved simple multicellular forms in about 750 generations. No control population did. [5] | Hunters push the player's lineage to stay together after dividing, which ends the phase. | Planned |
-
-## Gene builder
-
-The DNA is drawn as a loop around the live cell, with one arc for each gene site. After five meals the cell can divide and keep one of three random changes. Found changes can be swapped freely, but only four of the six sites can differ from the starting cell at once.
-
-Design lessons, applied in our own way:
-
-- **Spore:** building works best when you can see each change on the body at once. One [review](https://www.gamedeveloper.com/game-platforms/analysis-integrated-character-creation-in-spore) says players stop building when later choices stop mattering, so here every change affects play.
-- **Modern Warfare (2019):** more slots than you may fill, and [most parts give one thing and take another](https://www.gamesradar.com/call-of-duty-modern-warfare-gunsmith-system). Here every gene has at least one gain and one cost. There are no levels to grind.
-- **Plague Inc:** [random mutations](https://plagueinc.wiki.gg/wiki/Mutation) make each run different. Here chance picks the offer and the player picks the change.
-
-Use our own layout, words, art and gene set. Do not copy screens, icons or names from those games.
-
-| Gene change | Basis |
+| What research shows | In the game |
 | --- | --- |
-| Tail bundle, Short tail | Tails take about 2 to 8% of an *E. coli* cell's protein. More tails add speed up to about five, then the gain levels off. [6] |
-| Long thread | Thread-shaped bacteria can be too large for hunters to swallow. [7] |
-| Round body | Round cells evolved from rods many times, mostly by losing one shape gene, and have the least skin for their volume. [7] |
-| Fewer sensors | Some *E. coli* lineages lost scent-sensor genes. [8] |
-| Light catcher | A light-capturing gene helped starving *Vibrio* survive, with about 2.5 times more cells after 10 days, and was probably picked up from another species. [9] |
-| Thick coat, Sticky threads | Surface traits affect how easily hunters eat bacteria. [10] The specific effects are invented. |
-| Extra sensors, Hungry pumps | Invented, built on the general idea that a copied gene can make more of its product. |
+| Water's drag swamps inertia at this scale. A bacterium that stops pushing coasts only about 0.1 ångström. [1] | Cells stop almost at once. |
+| *E. coli* tails cost about 2 to 8% of its protein, and extra tails stop adding speed after about five. [3] | Tails cost DNA, and each one adds less speed than the last. |
+| Prey size is a basic limit on what a protist can eat. [2] | Anything less than half your size is swallowed whole. |
+| Bacteria pick up useful genes from other species, such as one for catching light. [4] | Beaten creatures can drop a part you do not have yet. |
+| A light-catching gene helped starving *Vibrio* survive. [4] | Sun catchers heal you, more so near the surface. |
+| Some single cells, the warnowiids, have an eye-like organ with a cornea-like layer built from mitochondria. [5] | Single cells here can have eyes. |
+| *Paramecium* fires tiny harpoons that can push some hunters away. [6] | Stingers strike back when you are bitten. |
 
 ## Invented for play
 
-- Speeds, sizes, energy numbers and colors are chosen for feel, not to scale.
-- The energy, speed and protection percentages in the builder are game balance, not measurements.
-- Swapping genes back and forth at will is a game convenience. Real lineages cannot.
-- Real partnerships of this kind took a very long time. Here it is one touch.
-- Light reaching the green cell in pore water is a simplification.
+- All speeds, sizes, prices and strengths are game balance, not measurements.
+- No real cell has fins, jaws or a face like these.
+- You can redesign the body at any time. Real lineages cannot.
+- Real evolution has no direction and no goal. The climb toward light is a story choice.
 
 ## Sources
 
 1. Purcell, [Life at low Reynolds number](https://www.gwern.net/doc/science/1977-purcell.pdf), 1977
-2. Sourjik and Wingreen, [chemotaxis review](https://pmc.ncbi.nlm.nih.gov/articles/PMC3320702), 2011
-3. Montagnes et al., [Selective feeding behaviour of key free-living protists](https://www.int-res.com/articles/ame2008/53/a053p083.pdf), 2008
-4. Martin, Garg and Zimorski, [Endosymbiotic theories for eukaryote origin](https://pmc.ncbi.nlm.nih.gov/articles/PMC4571569), 2015
-5. [*Chlamydomonas* predation experiment](https://link.springer.com/article/10.1038/s41598-019-39558-8), Scientific Reports, 2019
-6. [Physics of swimming and its fitness cost](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11836070/)
-7. Yulo and Hendrickson, [The evolution of spherical cell shape](https://pmc.ncbi.nlm.nih.gov/articles/PMC6925525), 2019
-8. [Chemoreceptor gene loss and acquisition in *E. coli*](https://pubmed.ncbi.nlm.nih.gov/23749975/) (abstract only)
-9. Gómez-Consarnau et al., [Proteorhodopsin and survival during starvation](https://pmc.ncbi.nlm.nih.gov/articles/PMC2860489), 2010
-10. Jürgens and Matz, [Predation as a shaping force](https://doi.org/10.1023/A:1020505204959), 2002 (abstract only)
+2. Montagnes et al., [Selective feeding behaviour of key free-living protists](https://www.int-res.com/articles/ame2008/53/a053p083.pdf), 2008
+3. [Physics of swimming and its fitness cost](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11836070/)
+4. Gómez-Consarnau et al., [Proteorhodopsin and survival during starvation](https://pmc.ncbi.nlm.nih.gov/articles/PMC2860489), 2010
+5. Gavelis et al., [Eye-like ocelloids are built from different endosymbiotically acquired components](https://www.nature.com/articles/nature14593.pdf), 2015
+6. [The Arsenal of *Paramecium*](https://proteinspotlight.org/back_issues/003), Protein Spotlight
