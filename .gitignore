@@ -1,0 +1,13 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Claude Code, local only
+.claude/settings.local.json
+.claude/worktrees/
