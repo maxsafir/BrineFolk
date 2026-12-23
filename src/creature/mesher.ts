@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, CatmullRomCurve3, Matrix4, Quaternion, Vector3 } from 'three'
 
 /** Paint slots. The shader looks these up, so repainting never rebuilds a mesh. */
-export const SLOT = { base: 0, second: 1, glow: 2, white: 3, dark: 4, flesh: 5, body: 6 } as const
+export const SLOT = { base: 0, second: 1, glow: 2, white: 3, dark: 4, flesh: 5, body: 6, tint: 7, spark: 8, eyeWhite: 9, iris: 10, pupil: 11 } as const
 
 export type V3 = [number, number, number]
 const v = (a: V3) => new Vector3(...a)
@@ -13,16 +13,18 @@ export class Mesher {
   slot: number[] = []
   sway: number[] = []
   phase: number[] = []
+  tint: number[] = []
   uv: number[] = []
   index: number[] = []
 
-  private vertex(p: Vector3, n: Vector3, slot: number, sway: Vector3 | null, phase: number, u = 0, w = 0) {
+  private vertex(p: Vector3, n: Vector3, slot: number, sway: Vector3 | null, phase: number, u = 0, w = 0, tint: readonly number[] = [0, 0, 0]) {
     this.position.push(p.x, p.y, p.z)
     this.normal.push(n.x, n.y, n.z)
     this.slot.push(slot)
     this.sway.push(sway?.x ?? 0, sway?.y ?? 0, sway?.z ?? 0)
     this.phase.push(phase)
     this.uv.push(u, w)
+    this.tint.push(tint[0], tint[1], tint[2])
   }
 
   private get count() {
@@ -90,8 +92,11 @@ export class Mesher {
     })
   }
 
-  /** Copies another mesh in with a transform. */
-  add(other: Mesher, matrix: Matrix4) {
+  /**
+   * Copies another mesh in with a transform. A tint recolors its painted
+   * areas, and `as` sends those areas to a different slot.
+   */
+  add(other: Mesher, matrix: Matrix4, tint?: readonly number[], as: number = SLOT.tint) {
     const start = this.count
     const p = new Vector3()
     const q = new Quaternion()
@@ -101,7 +106,8 @@ export class Mesher {
       const at = new Vector3().fromArray(other.position, i * 3).applyMatrix4(matrix)
       const n = new Vector3().fromArray(other.normal, i * 3).applyQuaternion(q)
       const sway = new Vector3().fromArray(other.sway, i * 3).multiply(scale).applyQuaternion(q)
-      this.vertex(at, n, other.slot[i], sway, other.phase[i], other.uv[i * 2], other.uv[i * 2 + 1])
+      const recolor = tint && other.slot[i] === SLOT.second
+      this.vertex(at, n, recolor ? as : other.slot[i], sway, other.phase[i], other.uv[i * 2], other.uv[i * 2 + 1], tint)
     }
     for (const i of other.index) this.index.push(i + start)
     return this
@@ -117,6 +123,7 @@ export class Mesher {
     set('aSway', this.sway, 3)
     set('aPhase', this.phase, 1)
     set('uv', this.uv, 2)
+    set('aTint', this.tint, 3)
     geometry.setIndex(this.index)
     geometry.computeBoundingSphere()
     return geometry

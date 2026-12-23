@@ -5,6 +5,7 @@ import { getGame, setGame } from '../game/store'
 import { getSim } from '../sim/sim'
 import { Food, GeneView, Pops, RockView, Specks } from './Bits'
 import { CellView, Giants } from './Creatures'
+import { WondersView } from './WondersView'
 
 const MOVES: Record<string, [number, number]> = {
   KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1],
@@ -30,9 +31,12 @@ export function GameScene() {
     }
     const press = (e: PointerEvent) => {
       move(e)
-      if (getGame().mode === 'play') getSim().dash()
+      if (getGame().mode !== 'play') return
+      if (e.button === 2) getSim().puff()
+      else getSim().dash()
     }
     const down = (e: KeyboardEvent) => {
+      if (e.code === 'Escape' && getGame().mode === 'log') setGame({ mode: 'play' })
       if (getGame().mode !== 'play') return
       if (e.code in MOVES) {
         input.keys.add(e.code)
@@ -42,17 +46,21 @@ export function GameScene() {
         e.preventDefault()
         getSim().dash()
       }
+      if (e.code === 'KeyQ') getSim().puff()
       if (e.code === 'KeyE') setGame({ mode: 'edit' })
     }
     const up = (e: KeyboardEvent) => input.keys.delete(e.code)
     const clear = () => input.keys.clear()
     window.addEventListener('pointermove', move)
+    const calm = (e: Event) => e.preventDefault()
+    canvas.addEventListener('contextmenu', calm)
     canvas.addEventListener('pointerdown', press)
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
     window.addEventListener('blur', clear)
     return () => {
       window.removeEventListener('pointermove', move)
+      canvas.removeEventListener('contextmenu', calm)
       canvas.removeEventListener('pointerdown', press)
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
@@ -65,6 +73,7 @@ export function GameScene() {
     const sim = getSim()
     const { player, steer } = sim
     const { mode } = getGame()
+    if (mode === 'log') return
 
     if (mode !== 'play') {
       // On the title and ending screens the cell wanders by itself.
@@ -94,6 +103,10 @@ export function GameScene() {
     const ease = 1 - Math.exp(-5 * delta)
     camera.position.x += (player.x - camera.position.x) * ease
     camera.position.y += (player.y - camera.position.y) * ease
+    // A short shake when hits land.
+    const jolt = sim.shake ** 2 * 0.22
+    camera.position.x += Math.sin(sim.time * 71) * jolt
+    camera.position.y += Math.cos(sim.time * 83) * jolt
     const back = 13.5 - Math.sin(sim.rising * Math.PI) * 4.5
     camera.position.z += (back - camera.position.z) * ease
   })
@@ -107,6 +120,7 @@ export function GameScene() {
       <Food />
       {sim.cells.map((cell) => <CellView key={cell.id} cell={cell} />)}
       {sim.genes.map((gene) => <GeneView key={gene.id} gene={gene} />)}
+      <WondersView />
       <Pops />
     </>
   )

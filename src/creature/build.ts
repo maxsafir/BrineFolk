@@ -1,7 +1,8 @@
-import { Matrix4, Quaternion, Vector3, type BufferGeometry } from 'three'
+import { Color, Matrix4, Quaternion, Vector3, type BufferGeometry } from 'three'
 import type { Body, Design, Part } from './design'
 import { Mesher, SLOT } from './mesher'
-import { partShape } from './parts'
+import { GENES } from './catalog'
+import { markShape, partShape } from './parts'
 import { normalAt, pointAt } from './surface'
 
 /** Where a part sits. The mirror copy goes on the far side of the body. */
@@ -28,6 +29,19 @@ export function bodyMesh(body: Body, target = new Mesher()) {
   })
 }
 
+const rgb = (hex: string) => new Color(hex).toArray()
+
+/** Adds one part with its own color and the marks of its genes. */
+export function addPart(mesh: Mesher, item: Part, matrix: Matrix4) {
+  mesh.add(partShape(item.type, item.form), matrix, item.tint ? rgb(item.tint) : undefined)
+  item.genes.forEach((gene, i) => {
+    if (!gene) return
+    // The second gene sits a little wider, so both can be seen.
+    const ring = matrix.clone().multiply(new Matrix4().makeRotationY(i * 0.55).scale(new Vector3().setScalar(i ? 1.28 : 1)))
+    mesh.add(markShape(gene), ring, rgb(GENES[gene].color), SLOT.spark)
+  })
+}
+
 const cache = new WeakMap<Design, BufferGeometry>()
 
 /** Designs are never changed in place, so each one is built once. */
@@ -36,9 +50,8 @@ export function creatureGeometry(design: Design) {
   if (!geometry) {
     const mesh = bodyMesh(design.body)
     for (const item of design.parts) {
-      const shape = partShape(item.type, item.form)
-      mesh.add(shape, placePart(design.body, item).matrix)
-      if (isPaired(design.body, item)) mesh.add(shape, placePart(design.body, item, true).matrix)
+      addPart(mesh, item, placePart(design.body, item).matrix)
+      if (isPaired(design.body, item)) addPart(mesh, item, placePart(design.body, item, true).matrix)
     }
     geometry = mesh.build()
     cache.set(design, geometry)

@@ -2,12 +2,23 @@
 
 export const RINGS = 6
 export const PART_TYPES = [
-  'rasp', 'snapper', 'siphon',
-  'whip', 'fuzz', 'frill',
-  'spike', 'plate', 'dart',
-  'eye', 'lantern', 'sunpatch',
+  'rasp', 'snapper', 'siphon', 'vortex',
+  'whip', 'fuzz', 'frill', 'gasbag',
+  'spike', 'plate', 'dart', 'cloud',
+  'eye', 'lantern', 'sunpatch', 'lasso',
 ] as const
 export type PartType = (typeof PART_TYPES)[number]
+
+/** Genes plug into parts. Each one changes what the part does and how it looks. */
+export const GENE_TYPES = ['boost', 'crust', 'surge', 'leech', 'slick', 'venom', 'shock'] as const
+export type GeneType = (typeof GENE_TYPES)[number]
+export const GENE_SLOTS = 2
+
+/** Working bodies that float inside the cell and show through its skin. */
+export const ORGANELLES = ['power', 'store', 'stone', 'core', 'green'] as const
+export type Organelle = (typeof ORGANELLES)[number]
+
+export const SKINS = ['jelly', 'hide', 'slime', 'glass'] as const
 
 export interface Part {
   id: number
@@ -20,6 +31,9 @@ export interface Part {
   a: number
   size: number
   spin: number
+  genes: (GeneType | null)[]
+  /** A color of its own, instead of the shared part color. */
+  tint?: string
 }
 
 export interface Body {
@@ -30,23 +44,33 @@ export interface Body {
   width: number[]
   /** How far each ring is bent up or down. */
   curve: number[]
+  skin: number
 }
 
 export interface Paint {
+  /** Skin, markings, belly, parts and glow. */
   base: string
   second: string
+  belly: string
+  trim: string
   glow: string
   pattern: number
   scale: number
+  /** How strongly the markings show, 0 to 1. */
+  strength: number
+  /** How see-through the skin is, 0 to 1. */
+  clear: number
 }
 
 export interface Design {
   body: Body
   paint: Paint
   parts: Part[]
+  /** Three places inside the cell. */
+  insides: (Organelle | null)[]
 }
 
-export const PATTERNS = ['plain', 'spots', 'bands', 'streaks', 'cells', 'clouds', 'fade', 'rings'] as const
+export const PATTERNS = ['plain', 'spots', 'bands', 'streaks', 'cells', 'clouds', 'fade', 'rings', 'zigzag', 'veins', 'bubbles', 'brush'] as const
 
 export const LIMITS = {
   length: [1.3, 4],
@@ -65,7 +89,7 @@ export function reserveIds(design: Design) {
 }
 
 export function part(type: PartType, t: number, a: number, size = 1, form = 0, spin = 0): Part {
-  return { id: newPartId(), type, form, t, a, size, spin }
+  return { id: newPartId(), type, form, t, a, size, spin, genes: [null, null] }
 }
 
 export function starterDesign(): Design {
@@ -75,8 +99,10 @@ export function starterDesign(): Design {
       flat: 1,
       width: [0.3, 0.46, 0.58, 0.64, 0.6, 0.44],
       curve: [0, 0, 0, 0, 0, 0],
+      skin: 0,
     },
-    paint: { base: '#ff8a5c', second: '#ffd166', glow: '#fff2b8', pattern: 1, scale: 0.5 },
+    paint: { base: '#ff8a5c', second: '#ffd166', belly: '#ffb38a', trim: '#ffc24b', glow: '#fff2b8', pattern: 1, scale: 0.5, strength: 0.9, clear: 0.6 },
+    insides: [null, null, null],
     parts: [part('rasp', 1, 0, 0.9), part('eye', 0.78, 0.95, 0.9), part('whip', 0, 0, 1)],
   }
 }

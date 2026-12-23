@@ -4,13 +4,10 @@ import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, Object3D, ShaderMaterial, Vector3,
   type Group, type InstancedMesh, type Mesh,
 } from 'three'
-import type { PartType } from '../creature/design'
 import { creatureMaterial, water } from '../creature/material'
 import { Mesher, SLOT, type V3 } from '../creature/mesher'
-import { partShape } from '../creature/parts'
 import { seeded } from '../creature/random'
 import { starterDesign } from '../creature/design'
-import { getGame } from '../game/store'
 import { LAYERS } from '../sim/layers'
 import { getSim, type Gene, type Rock } from '../sim/sim'
 
@@ -81,38 +78,97 @@ export const Food = () => (
   </>
 )
 
-/** A rounded stone with soft growths, built from the rock's own number. */
-function rockGeometry(seed: number) {
+/** Scenery is built from each rock's own number, in the style of its layer. */
+function rockGeometry(seed: number, layer: number) {
   const random = seeded(seed * 31)
   const m = new Mesher()
-  m.ball([0, 0, -0.1], [1, 0.84, 0.8], SLOT.body)
-  for (let i = 0; i < 3; i++) m.ball([(random() - 0.5) * 1.3, (random() - 0.5) * 1.1, -0.1], 0.35 + random() * 0.25, SLOT.body)
-  for (let i = 0; i < 15; i++) {
-    const a = random() * Math.PI * 2
-    const c = Math.cos(a)
-    const s = Math.sin(a)
-    const h = 0.35 + random() * 0.65
-    const lean = (random() - 0.5) * 0.5
-    const at = (r: number, l = 0): V3 => [c * r - s * l, s * r * 0.86 + c * l, 0.1 + random() * 0.05]
-    const bulb = random() < 0.35
-    m.tube([at(0.72), at(0.95 + h * 0.4, lean * 0.4), at(0.95 + h, lean)], (u) => 0.055 * (1 - u * 0.75), bulb ? SLOT.base : SLOT.second, 0.13, [-s, c, 0], i, 10)
-    if (bulb) m.ball(at(0.95 + h, lean), 0.09, SLOT.glow)
+  const spin = (r: number, a: number, z = 0): V3 => [Math.cos(a) * r, Math.sin(a) * r, z]
+  const lump = (count: number, size: number) => {
+    m.ball([0, 0, -0.1], [size, size * 0.84, size * 0.8], SLOT.body)
+    for (let i = 0; i < count; i++) m.ball([(random() - 0.5) * 1.3 * size, (random() - 0.5) * 1.1 * size, -0.1], (0.35 + random() * 0.25) * size, SLOT.body)
+  }
+
+  if (layer === 0) {
+    // Vent: a craggy mound with chimneys.
+    lump(4, 0.92)
+    for (let i = 0; i < 3; i++) {
+      const x = (i - 1) * 0.36 + (random() - 0.5) * 0.12
+      const h = 0.9 + random() * 0.35 - Math.abs(i - 1) * 0.2
+      m.tube([[x, 0.3, 0], [x * 1.05, h * 0.8, 0.05], [x * 1.1, h + 0.12, 0.05]], (u) => 0.21 - 0.09 * u + (u > 0.86 ? 0.05 : 0), (u) => (u > 0.92 ? SLOT.dark : u > 0.8 ? SLOT.glow : SLOT.body), 0, undefined, 0, 14)
+    }
+    for (let i = 0; i < 7; i++) {
+      const a = Math.PI + random() * Math.PI
+      m.tube([spin(0.7, a), spin(1, a + 0.1), spin(1.15 + random() * 0.25, a + (random() - 0.5) * 0.5)], (u) => 0.05 * (1 - u * 0.8), SLOT.second, 0.1, [0, 1, 0], i, 8)
+    }
+  } else if (layer === 1) {
+    // Glow garden: lamps on bending stalks.
+    lump(2, 0.6)
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * Math.PI * 2 + random() * 0.3
+      const r = 0.95 + random() * 0.6
+      m.tube([spin(0.45, a, 0.1), spin(r * 0.75, a + 0.25, 0.15), spin(r, a + 0.1, 0.1)], (u) => 0.05 - u * 0.025, SLOT.second, 0.12, [-Math.sin(a), Math.cos(a), 0], i, 10)
+      m.ball(spin(r, a + 0.1, 0.1), 0.1 + random() * 0.1, SLOT.glow, 0)
+    }
+  } else if (layer === 2) {
+    // Fans that open into the current.
+    lump(1, 0.5)
+    for (let k = 0; k < 4; k++) {
+      const turn = (k / 4) * Math.PI * 2 + random()
+      const size = 0.8 + random() * 0.5
+      m.grid(22, 7, (u, w) => {
+        const a = turn + (u - 0.5) * 1.7
+        const r = 0.35 + w * size * (0.86 + 0.14 * Math.sin(u * 40))
+        return new Vector3(Math.cos(a) * r, Math.sin(a) * r, 0.15 * k - 0.25 + Math.sin(u * 14 + k) * 0.08 * w)
+      }, (u, w) => (w > 0.88 ? SLOT.glow : Math.abs(Math.sin(u * 33)) > 0.8 ? SLOT.base : SLOT.second), { sway: (u, w) => [new Vector3(0.05 * w, 0.07 * w, 0.05 * w), u * 4 + k] })
+    }
+  } else if (layer === 3) {
+    // Chains of round algae cells.
+    lump(1, 0.42)
+    for (let i = 0; i < 9; i++) {
+      let a = (i / 9) * Math.PI * 2 + random() * 0.3
+      let [x, y] = [Math.cos(a) * 0.36, Math.sin(a) * 0.36]
+      const links = 5 + Math.floor(random() * 4)
+      const bend = (random() - 0.5) * 0.4
+      for (let k = 0; k < links; k++) {
+        const r = 0.135 - k * 0.008
+        m.ball([x, y, 0.1], r, k % 4 === 3 ? SLOT.glow : SLOT.second, 0.012 * k, i + k * 0.4)
+        a += bend * 0.5
+        x += Math.cos(a) * r * 1.75
+        y += Math.sin(a) * r * 1.75
+      }
+    }
+  } else {
+    // A raft of clear bubbles.
+    m.ball([0, 0, 0], 0.78, SLOT.body)
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + random() * 0.4
+      const r = 0.2 + random() * 0.24
+      m.ball(spin(0.74 + r * 0.55, a, (random() - 0.5) * 0.3), r, SLOT.body)
+    }
   }
   return m.build()
 }
 
 export function RockView({ rock }: { rock: Rock }) {
   const mesh = useRef<Mesh>(null)
-  const geometry = useMemo(() => rockGeometry(rock.id), [rock.id])
+  const geometry = useMemo(() => rockGeometry(rock.id, rock.layer), [rock.id, rock.layer])
   const material = useMemo(() => {
-    const layer = LAYERS[getGame().layer]
+    const layer = LAYERS[rock.layer]
+    const mix = (a: string, b: string, t: number) => `#${new Color(a).lerp(new Color(b), t).getHexString()}`
     const design = starterDesign()
-    const dull = new Color(layer.low).lerp(new Color(layer.mid), 0.6)
-    design.paint = { base: `#${dull.getHexString()}`, second: `#${new Color(layer.mid).lerp(new Color(layer.high), 0.12).getHexString()}`, glow: layer.accent, pattern: 5, scale: 0.6 }
+    const bubbles = rock.layer === 4
+    design.body.skin = bubbles ? 2 : 1
+    design.paint = {
+      base: bubbles ? mix(layer.mid, layer.accent, 0.35) : mix(layer.low, layer.mid, 0.45),
+      second: mix(layer.low, layer.mid, 0.8),
+      belly: bubbles ? mix(layer.low, layer.mid, 0.6) : layer.low,
+      trim: [mix(layer.mid, layer.high, 0.3), '#3bb8a8', '#ff8fa3', '#8fcf4a', layer.accent][rock.layer],
+      glow: layer.accent, pattern: bubbles ? 0 : 5, scale: 0.6, strength: 0.7, clear: 0.4,
+    }
     const m = creatureMaterial(design)
-    m.uniforms.uCore.value = [new Vector3(99, 0, 0), new Vector3(99, 0, 0), new Vector3(99, 0, 0)]
+    m.uniforms.uInside.value = [-1, -1, -1, -1]
     return m
-  }, [])
+  }, [rock.layer])
   useEffect(() => () => {
     geometry.dispose()
     material.dispose()
@@ -124,26 +180,32 @@ export function RockView({ rock }: { rock: Rock }) {
   return <mesh ref={mesh} geometry={geometry} material={material} />
 }
 
-const partGeometry = new Map<PartType, BufferGeometry>()
-function floatingPart(type: PartType) {
-  let geometry = partGeometry.get(type)
-  if (!geometry) partGeometry.set(type, (geometry = partShape(type, 0).build()))
-  return geometry
-}
-
+/** A bubble carrying another species' gene. */
 export function GeneView({ gene }: { gene: Gene }) {
   const group = useRef<Group>(null)
-  const material = useMemo(() => creatureMaterial(getGame().design), [])
   const bubble = useMemo(() => bubbleMaterial(), [])
+  const strand = useMemo(() => {
+    const m = new Mesher()
+    for (const side of [0, Math.PI]) {
+      const points: V3[] = Array.from({ length: 16 }, (_, i) => [Math.cos(i * 0.5 + side) * 0.17, (i - 7.5) * 0.055, Math.sin(i * 0.5 + side) * 0.17])
+      m.tube(points, () => 0.035, side ? SLOT.second : SLOT.glow, 0, undefined, 0, 40)
+    }
+    for (let i = 1; i < 15; i += 2) {
+      const [c, s, y] = [Math.cos(i * 0.5) * 0.17, Math.sin(i * 0.5) * 0.17, (i - 7.5) * 0.055]
+      m.tube([[c, y, s], [0, y, 0], [-c, y, -s]], () => 0.02, SLOT.white, 0, undefined, 0, 4)
+    }
+    return m.build()
+  }, [])
+  const material = useMemo(() => creatureMaterial(starterDesign()), [])
   useFrame(({ clock }) => {
     if (!group.current) return
     group.current.position.set(gene.x, gene.y + Math.sin(clock.elapsedTime * 2) * 0.1, 0.3)
-    group.current.children[0].rotation.y = clock.elapsedTime * 1.6
+    group.current.children[0].rotation.set(0.3, clock.elapsedTime * 1.6, 0.4)
     group.current.children[1].scale.setScalar(1 + 0.06 * Math.sin(clock.elapsedTime * 4))
   })
   return (
     <group ref={group}>
-      <mesh geometry={floatingPart(gene.part)} material={material} scale={0.6} position={[0, -0.18, 0]} />
+      <mesh geometry={strand} material={material} />
       <mesh material={bubble}>
         <sphereGeometry args={[0.62, 32, 20]} />
       </mesh>
@@ -174,7 +236,7 @@ export function Pops() {
       helper.scale.setScalar(pop.size * (0.3 + age * (pop.kind === 'eat' ? 0.5 : 1.3)))
       helper.updateMatrix()
       mesh.current!.setMatrixAt(i, helper.matrix)
-      mesh.current!.setColorAt(i, tint.set(pop.kind === 'hit' ? '#ff6a4a' : '#ffe9a8').multiplyScalar((1 - age) ** 2))
+      mesh.current!.setColorAt(i, tint.set(pop.kind === 'hit' ? '#ff6a4a' : pop.kind === 'spark' ? '#8ffbe0' : '#ffe9a8').multiplyScalar((1 - age) ** 2))
     })
     mesh.current.count = sim.pops.length
     mesh.current.instanceMatrix.needsUpdate = true

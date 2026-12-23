@@ -1,12 +1,12 @@
 import { Vector3 } from 'three'
-import type { PartType } from './design'
+import type { GeneType, PartType } from './design'
 import { Mesher, SLOT, type V3 } from './mesher'
 
 /**
  * Every part grows out along +Y from the skin, with +X toward the nose.
  * Each has three forms. Shapes are built once and reused.
  */
-const { base, second, glow, white, dark, flesh } = SLOT
+const { base, second, glow, white, dark, flesh, eyeWhite, iris, pupil } = SLOT
 const TAU = Math.PI * 2
 
 const taper = (root: number, tip = 0.01) => (s: number) => root + (tip - root) * s
@@ -30,9 +30,9 @@ function lips(m: Mesher, radius: number, height: number, thick: number) {
 function eyeball(m: Mesher, at: V3, r: number, sway = 0) {
   const [x, y, z] = at
   m.ball([x, y - r * 0.18, z], [r * 1.12, r * 0.95, r * 1.12], second, sway)
-  m.ball(at, r, (u) => (u < 0.27 ? glow : white), sway)
-  m.ball([x, y + r * 0.7, z], [r * 0.34, r * 0.36, r * 0.46], dark, sway)
-  m.ball([x + r * 0.14, y + r, z - r * 0.16], r * 0.13, white, sway)
+  m.ball(at, r, (u) => (u < 0.3 ? iris : eyeWhite), sway)
+  m.ball([x, y + r * 0.7, z], [r * 0.34, r * 0.36, r * 0.46], pupil, sway)
+  m.ball([x + r * 0.14, y + r, z - r * 0.16], r * 0.13, eyeWhite, sway)
 }
 
 function hook(m: Mesher, a: number, reach: number, height: number, thick: number, curl: number) {
@@ -107,6 +107,30 @@ const FORMS: Record<PartType, Forms> = {
       ringOf(3, (a) => m.tube([[Math.cos(a) * 0.08, 0, Math.sin(a) * 0.08], [Math.cos(a) * 0.2, 0.3, Math.sin(a) * 0.2], [Math.cos(a) * 0.24, 0.6, Math.sin(a) * 0.24]], (s) => 0.09 - 0.045 * s + (s > 0.88 ? 0.03 : 0), (s) => (s > 0.85 ? flesh : second), 0.08, [Math.cos(a), 0, Math.sin(a)], a))
     }],
   ],
+  vortex: [
+    ['Trumpet', (m) => {
+      m.grid(16, 24, (u, w) => {
+        const r = 0.1 + 0.36 * u ** 2.2
+        return new Vector3(Math.cos(w * TAU) * r, u * 0.6 - 0.04, Math.sin(w * TAU) * r)
+      }, (u) => (u > 0.9 ? flesh : Math.sin(u * 30) > 0.4 ? base : second))
+      ringOf(22, (a, i) => m.tube([[Math.cos(a) * 0.45, 0.54, Math.sin(a) * 0.45], [Math.cos(a) * 0.56, 0.72, Math.sin(a) * 0.56]], taper(0.022), glow, 0.16, [-Math.sin(a), 0, Math.cos(a)], i * 0.57, 5))
+    }],
+    ['Twin wheels', (m) => {
+      for (const side of [-1, 1]) {
+        m.tube([[0, 0, 0], [0, 0.18, side * 0.12], [0, 0.34, side * 0.26]], taper(0.14, 0.09), second, 0, undefined, 0, 8)
+        m.ball([0, 0.36, side * 0.28], [0.22, 0.07, 0.22], flesh)
+        ringOf(14, (a, i) => m.tube([[Math.cos(a) * 0.2, 0.38, side * 0.28 + Math.sin(a) * 0.2], [Math.cos(a) * 0.32, 0.52, side * 0.28 + Math.sin(a) * 0.32]], taper(0.022), glow, 0.12, [-Math.sin(a), 0, Math.cos(a)], i * 0.9 * side, 4))
+      }
+    }],
+    ['Spiral', (m) => {
+      lips(m, 0.16, 0.03, 0.09)
+      for (let i = 0; i < 30; i++) {
+        const a = i * 0.42
+        const r = 0.12 + i * 0.013
+        m.tube([[Math.cos(a) * r, i * 0.014, Math.sin(a) * r], [Math.cos(a) * (r + 0.05), 0.24 + i * 0.012, Math.sin(a) * (r + 0.05)]], taper(0.032, 0.012), (s) => (s > 0.55 ? glow : second), 0.1, [-Math.sin(a), 0, Math.cos(a)], i * 0.42, 5)
+      }
+    }],
+  ],
   whip: [
     ['Whip', (m) => {
       m.ball([0, 0, 0], [0.15, 0.09, 0.15], second)
@@ -149,6 +173,23 @@ const FORMS: Record<PartType, Forms> = {
     ['Fan', (m) => sheet(m, 0.75, 0.7, (u) => Math.sin((0.12 + u * 0.8) * Math.PI) ** 0.6, 0.12)],
     ['Sail', (m) => sheet(m, 0.62, 1.15, (u) => 0.25 + 0.75 * (1 - u) ** 0.8 * Math.min(1, u * 9 + 0.2), 0.16, 0.5)],
     ['Ribbon', (m) => sheet(m, 1.5, 0.36, (u) => (0.72 + 0.28 * Math.sin(u * 22)) * Math.min(1, Math.min(u, 1 - u) * 7 + 0.1), 0.14, 0.1)],
+  ],
+  gasbag: [
+    ['Float', (m) => {
+      m.tube([[0, 0, 0], [0, 0.12, 0], [0, 0.22, 0]], taper(0.12, 0.08), second, 0, undefined, 0, 5)
+      m.ball([0, 0.42, 0], [0.32, 0.27, 0.27], (u, w) => (u < 0.18 ? glow : Math.sin(w * TAU * 4) > 0.82 ? base : second), 0.03)
+    }],
+    ['Cluster', (m) => {
+      const spots: V3[] = [[0, 0.32, 0], [0.24, 0.2, 0.08], [-0.24, 0.2, 0.05], [0.05, 0.18, 0.24], [0, 0.18, -0.24]]
+      spots.forEach((at, i) => m.ball(at, 0.17 - i * 0.012, (u) => (u < 0.25 ? glow : second), 0.03, i))
+    }],
+    ['Tubes', (m) => {
+      for (let i = 0; i < 5; i++) {
+        const x = (i - 2) * 0.17
+        const h = 0.62 - Math.abs(i - 2) * 0.13
+        m.tube([[x, 0, 0], [x * 1.1, h * 0.5, 0], [x * 1.2, h, 0]], (s) => 0.085 * Math.sqrt(Math.max(0, 1 - (Math.max(0, s - 0.75) / 0.25) ** 2)), (s) => (s > 0.72 ? glow : second), 0.04, undefined, i)
+      }
+    }],
   ],
   spike: [
     ['Thorn', (m) => {
@@ -198,6 +239,24 @@ const FORMS: Record<PartType, Forms> = {
       ringOf(8, (a) => m.ball([Math.cos(a) * 0.2, 0.55, Math.sin(a) * 0.2], 0.055, glow))
     }],
   ],
+  cloud: [
+    ['Puffer', (m) => {
+      m.ball([0, 0.16, 0], [0.32, 0.24, 0.32], (_, w) => (Math.sin(w * TAU * 5) > 0.55 ? flesh : second))
+      ringOf(5, (a) => m.tube([[Math.cos(a) * 0.16, 0.32, Math.sin(a) * 0.16], [Math.cos(a) * 0.24, 0.46, Math.sin(a) * 0.24], [Math.cos(a) * 0.28, 0.5, Math.sin(a) * 0.28]], (s) => 0.05 + s * 0.03, (s) => (s > 0.8 ? dark : flesh), 0, undefined, 0, 5))
+    }],
+    ['Chimney', (m) => {
+      m.tube([[0, -0.03, 0], [0.04, 0.3, 0], [0, 0.6, 0], [0.03, 0.78, 0]], (s) => 0.2 - 0.12 * Math.sin(s * 2.4) + (s > 0.85 ? 0.06 : 0), (s) => (s > 0.86 ? dark : Math.sin(s * 26) > 0.2 ? flesh : second), 0.05)
+    }],
+    ['Pores', (m) => {
+      for (let i = 0; i < 7; i++) {
+        const r = i ? 0.27 : 0
+        const x = Math.cos(i * TAU / 6) * r
+        const z = Math.sin(i * TAU / 6) * r
+        m.ball([x, 0.03, z], [0.14, 0.1, 0.14], second)
+        m.ball([x, 0.1, z], [0.07, 0.045, 0.07], dark)
+      }
+    }],
+  ],
   eye: [
     ['Bright eye', (m) => eyeball(m, [0, 0.1, 0], 0.24)],
     ['Stalk eye', (m) => {
@@ -241,6 +300,63 @@ const FORMS: Record<PartType, Forms> = {
       ringOf(9, (a) => m.ball([Math.cos(a) * 0.36, 0.26, Math.sin(a) * 0.36], [0.13, 0.04, 0.13], second))
     }],
   ],
+  lasso: [
+    ['Coil', (m) => {
+      m.ball([0, 0, 0], [0.13, 0.08, 0.13], second)
+      const points: V3[] = Array.from({ length: 26 }, (_, i) => [Math.cos(i * 0.75) * 0.13 * Math.min(1, i / 4), i * 0.047, Math.sin(i * 0.75) * 0.13 * Math.min(1, i / 4)])
+      m.tube(points, taper(0.045, 0.03), (s) => (s > 0.9 ? glow : second), 0.14, undefined, 0, 60)
+      m.ball([Math.cos(25 * 0.75) * 0.13, 1.18, Math.sin(25 * 0.75) * 0.13], 0.075, glow, 0.14, 3.4)
+    }],
+    ['Grabber', (m) => {
+      m.tube([[0, 0, 0], [0.1, 0.4, 0], [-0.05, 0.8, 0], [0.1, 1.1, 0]], taper(0.075, 0.045), second, 0.18)
+      ringOf(4, (a) => m.tube([[0.1, 1.08, 0], [0.1 + Math.cos(a) * 0.17, 1.2, Math.sin(a) * 0.17], [0.1 + Math.cos(a) * 0.1, 1.36, Math.sin(a) * 0.1]], taper(0.04, 0.018), glow, 0.18, undefined, 3.4, 6))
+    }],
+    ['Sticky trio', (m) => {
+      ringOf(3, (a, i) => {
+        const at = (r: number, h: number): V3 => [Math.cos(a) * r, h, Math.sin(a) * r]
+        m.tube([at(0.05, 0), at(0.2, 0.35), at(0.14, 0.7), at(0.32, 0.95)], taper(0.05, 0.022), second, 0.16, [Math.cos(a), 0, Math.sin(a)], i)
+        for (const h of [0.35, 0.65, 0.93]) m.ball(at(h === 0.35 ? 0.2 : h === 0.65 ? 0.15 : 0.31, h), 0.055, glow, 0.16 * h, i + h * 3.4)
+      })
+    }],
+  ],
+}
+
+/** Marks that a gene leaves around the foot of its part. Second-slot areas take the gene's color. */
+const MARKS: Record<GeneType, (m: Mesher) => void> = {
+  boost: (m) => ringOf(5, (a) => m.ball([Math.cos(a) * 0.3, 0.07, Math.sin(a) * 0.3], 0.085, second)),
+  crust: (m) => ringOf(6, (a) => m.ball([Math.cos(a) * 0.31, 0.04, Math.sin(a) * 0.31], [0.15, 0.085, 0.13], second)),
+  surge: (m) => ringOf(3, (a) => {
+    const at = (r: number, h: number, twist: number): V3 => [Math.cos(a + twist) * r, h, Math.sin(a + twist) * r]
+    m.tube([at(0.24, 0, 0), at(0.33, 0.16, 0.5), at(0.24, 0.26, 0.1), at(0.36, 0.48, 0.5)], taper(0.055), second, 0.03, undefined, a, 9)
+  }),
+  leech: (m) => ringOf(4, (a, i) => {
+    m.ball([Math.cos(a) * 0.29, 0.1, Math.sin(a) * 0.29], [0.1, 0.14, 0.1], second, 0.03, i * 1.6)
+    m.ball([Math.cos(a) * 0.29, 0.22, Math.sin(a) * 0.29], 0.04, white, 0.03, i * 1.6)
+  }),
+  slick: (m) => {
+    for (const [r, h] of [[0.27, 0.05], [0.21, 0.15]]) {
+      m.grid(26, 8, (u, w) => new Vector3(Math.cos(u * TAU) * (r + Math.cos(w * TAU) * 0.045), h + Math.sin(w * TAU) * 0.045, Math.sin(u * TAU) * (r + Math.cos(w * TAU) * 0.045)), second, {
+        normal: (u, w) => new Vector3(Math.cos(u * TAU) * Math.cos(w * TAU), Math.sin(w * TAU), Math.sin(u * TAU) * Math.cos(w * TAU)),
+      })
+    }
+  },
+  venom: (m) => ringOf(5, (a, i) => m.tube([[Math.cos(a) * 0.24, 0.02, Math.sin(a) * 0.24], [Math.cos(a) * 0.34, 0.12, Math.sin(a) * 0.34], [Math.cos(a) * 0.42, 0.07, Math.sin(a) * 0.42]], (s) => 0.03 + 0.06 * Math.sin(Math.min(1, s * 1.05) * Math.PI * 0.62) ** 3, second, 0.04, [0, 1, 0], i * 1.3, 8)),
+  shock: (m) => ringOf(4, (a, i) => {
+    m.tube([[Math.cos(a) * 0.25, 0, Math.sin(a) * 0.25], [Math.cos(a) * 0.32, 0.2, Math.sin(a) * 0.32]], taper(0.03, 0.02), white, 0, undefined, 0, 4)
+    m.ball([Math.cos(a) * 0.33, 0.26, Math.sin(a) * 0.33], 0.075, second, 0.02, i * 2)
+  }),
+}
+
+const marks = new Map<GeneType, Mesher>()
+
+export function markShape(gene: GeneType) {
+  let shape = marks.get(gene)
+  if (!shape) {
+    shape = new Mesher()
+    MARKS[gene](shape)
+    marks.set(gene, shape)
+  }
+  return shape
 }
 
 const cache = new Map<string, Mesher>()

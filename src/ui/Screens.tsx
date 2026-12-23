@@ -1,24 +1,24 @@
-import { startAudio } from '../game/audio'
 import { getGame, restart, setGame } from '../game/store'
 import { LAYERS } from '../sim/layers'
 import { resetSim } from '../sim/sim'
 import { Icon } from './icons'
+import { SoundButton } from './SoundButton'
 
 export function Title() {
   const { layer, growth } = getGame()
   const begun = layer > 0 || growth > 0
   const begin = () => {
-    startAudio()
     setGame({ mode: begun ? 'play' : 'edit' })
   }
   return (
     <main className="screen">
+      <SoundButton />
       <h1>Brinefolk</h1>
       <button className="round big" onClick={begin} aria-label={begun ? `Continue in ${LAYERS[layer].name}` : 'Start'} autoFocus>
         <Icon name="play" />
       </button>
       {begun && (
-        <button className="round" onClick={() => { startAudio(); resetSim(); restart() }} aria-label="New game" title="New game">
+        <button className="round" onClick={() => { resetSim(); restart() }} aria-label="New game" title="New game">
           <Icon name="again" />
         </button>
       )}

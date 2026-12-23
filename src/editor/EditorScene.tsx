@@ -2,14 +2,14 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { DoubleSide, Mesh, MeshBasicMaterial, Plane, Raycaster, Vector2, Vector3, type BufferGeometry, type Group } from 'three'
 import { bodyMesh, creatureGeometry, placePart } from '../creature/build'
-import { LIMITS, RINGS, newPartId, type Part, type PartType } from '../creature/design'
-import { creatureMaterial, dress } from '../creature/material'
+import { LIMITS, RINGS, type Part } from '../creature/design'
+import { creatureMaterial, dress, insidePlace } from '../creature/material'
 import { partShape } from '../creature/parts'
 import { centerAt, locate, pointAt, radiusAt, xAt } from '../creature/surface'
 import { play } from '../game/audio'
 import { getGame, useGame } from '../game/store'
 import { Specks } from '../scene/Bits'
-import { canAfford, carry, changePart, forget, getEditor, hands, refuse, remember, removePart, setDesign, setEditor, useEditor } from './state'
+import { carry, changePart, forget, getEditor, hands, newPart, refuse, remember, removePart, setDesign, setEditor, useEditor } from './state'
 
 const SNAP = 0.55
 
@@ -147,8 +147,10 @@ export function EditorScene() {
       if (e.button !== 0) return
       lastX = e.clientX
       lastY = e.clientY
-      const item = getEditor().tab === 'parts' ? findPart(e.clientX, e.clientY) : null
-      if (item) start(item, false)
+      const touch = getEditor().tab === 'parts' || getEditor().tab === 'paint'
+      const item = touch ? findPart(e.clientX, e.clientY) : null
+      if (item && getEditor().tab === 'paint') setEditor({ selected: item.id })
+      else if (item) start(item, false)
       else {
         turn.current.dragging = getEditor().tab !== 'shape'
         setEditor({ selected: null })
@@ -159,7 +161,7 @@ export function EditorScene() {
       else if (turn.current.dragging) {
         turn.current.y += (e.clientX - lastX) * 0.008
         turn.current.x = Math.max(-1.2, Math.min(1.2, turn.current.x + (e.clientY - lastY) * 0.006))
-      } else if (e.target === canvas && getEditor().tab === 'parts') canvas.style.cursor = findPart(e.clientX, e.clientY) ? 'grab' : 'default'
+      } else if (e.target === canvas && (getEditor().tab === 'parts' || getEditor().tab === 'paint')) canvas.style.cursor = findPart(e.clientX, e.clientY) ? (getEditor().tab === 'parts' ? 'grab' : 'pointer') : 'default'
       lastX = e.clientX
       lastY = e.clientY
     }
@@ -171,27 +173,19 @@ export function EditorScene() {
       if (next !== item.size && !changePart(item.id, { size: next })) refuse()
     }
 
-    const fresh = (type: PartType): Part | null => {
-      const item: Part = { id: newPartId(), type, form: 0, t: 0.6, a: 0, size: 1, spin: 0 }
-      if (canAfford(item) && getGame().design.parts.length < LIMITS.parts) return item
-      refuse()
-      return null
-    }
     hands.grab = (type, x, y) => {
-      const item = fresh(type)
-      if (!item) return
+      const item = newPart(type)
+      if (!item) return refuse()
       start(item, true)
       follow(x, y)
     }
     // For the keyboard: puts the part on at once, in a sensible place.
     hands.drop = (type) => {
-      const item = fresh(type)
-      if (!item) return
+      const item = newPart(type)
+      if (!item) return refuse()
       remember()
-      const place = { rasp: [1, 0], snapper: [1, 0], siphon: [1, 0], whip: [0, 0], eye: [0.76, 0.9] }[type as string] ?? [0.5, 0]
-      const placed = { ...item, t: place[0], a: place[1] }
-      setDesign({ ...getGame().design, parts: [...getGame().design.parts, placed] })
-      setEditor({ selected: placed.id })
+      setDesign({ ...getGame().design, parts: [...getGame().design.parts, item] })
+      setEditor({ selected: item.id })
       play('place')
     }
 
@@ -215,10 +209,13 @@ export function EditorScene() {
     const group = table.current
     if (!group) return
     const ease = 1 - Math.exp(-10 * Math.min(rawDelta, 0.1))
-    const flat = tab === 'shape'
+    const flat = tab === 'shape' || tab === 'insides'
+    group.position.y += ((tab === 'evolve' ? -0.25 : 0) - group.position.y) * ease
+    // The tree sits a little to the left, to leave room for the card.
+    group.position.x += ((tab === 'evolve' ? (-45 / size.height) * 6.55 : 0) - group.position.x) * ease
     group.rotation.x += ((flat ? 0 : turn.current.x) - group.rotation.x) * ease
     group.rotation.y += ((flat ? 0 : turn.current.y) - group.rotation.y) * ease
-    const fit = Math.min(1.25, 3.4 / getGame().design.body.length) * Math.min(1, size.width / size.height / 1.35)
+    const fit = (tab === 'evolve' ? 0.36 : 1) * Math.min(1.25, 3.4 / getGame().design.body.length) * Math.min(1, size.width / size.height / 1.35)
     group.scale.setScalar(group.scale.x + (fit - group.scale.x) * ease)
     material.uniforms.uSwim.value = 0.12
     if (floating.current) floating.current.visible = carry.part !== null && !carry.attached
@@ -234,11 +231,19 @@ export function EditorScene() {
         if (!item) continue
         const { position, normal } = placePart(body, item)
         point.copy(position).addScaledVector(normal, 0.3 * item.size)
-      } else if (kind === 'width') point.set(xAt(body, t), centerAt(body, t) + radiusAt(body, t) + 0.12, 0)
+      } else if (kind === 'inside') insidePlace(body, i + 1, point)
+      else if (kind === 'width') point.set(xAt(body, t), centerAt(body, t) + radiusAt(body, t) + 0.12, 0)
       else if (kind === 'curve') point.set(xAt(body, t), centerAt(body, t), 0)
       else point.set(xAt(body, 1) + 0.3, centerAt(body, 1), 0)
       group.localToWorld(point).project(cam)
-      element.style.transform = `translate(${((point.x + 1) / 2) * size.width}px, ${((1 - point.y) / 2) * size.height}px) translate(-50%, -50%)`
+      let x = ((point.x + 1) / 2) * size.width
+      let y = ((1 - point.y) / 2) * size.height
+      if (element.dataset.room) {
+        // Keep the whole ring of buttons on screen.
+        x = Math.max(250, Math.min(size.width - 250, x))
+        y = Math.max(165, Math.min(size.height - 290, y))
+      }
+      element.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`
       element.style.visibility = 'visible'
     }
   })

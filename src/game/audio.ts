@@ -1,70 +1,210 @@
-import { getGame } from './store'
+import { getGame, setGame } from './store'
 
-/** All sound is made here from plain oscillators. There are no audio files. */
-let context: AudioContext | null = null
-let out: GainNode | null = null
+/**
+ * All sound is made here from plain oscillators and noise. There are no audio
+ * files. Everything runs through one master volume, so muting is instant.
+ */
+interface Desk {
+  ctx: AudioContext
+  master: GainNode
+  effects: GainNode
+  music: GainNode
+}
 
+let desk: Desk | null = null
+const LOUD = 0.85
+
+/** Must be called from a click or key press, or the browser keeps it silent. */
 export function startAudio() {
-  if (context) return
-  context = new AudioContext()
-  out = context.createGain()
-  out.gain.value = 0.5
-  out.connect(context.destination)
-  drone(context, out)
-}
+  if (!desk) {
+    const ctx = new AudioContext()
+    const master = ctx.createGain()
+    const squash = ctx.createDynamicsCompressor()
+    master.gain.value = getGame().muted ? 0 : LOUD
+    master.connect(squash).connect(ctx.destination)
 
-/** A slow pad: soft notes that swell one after another. */
-function drone(ctx: AudioContext, to: AudioNode) {
-  const notes = [110, 164.8, 220, 246.9, 329.6]
-  const filter = ctx.createBiquadFilter()
-  filter.type = 'lowpass'
-  filter.frequency.value = 620
-  filter.connect(to)
-  const swell = () => {
-    if (!getGame().muted && ctx.state === 'running') {
-      const note = notes[Math.floor(Math.random() * notes.length)] * (1 + getGame().layer * 0.125)
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-      osc.type = 'triangle'
-      osc.frequency.value = note
-      gain.gain.setValueAtTime(0, ctx.currentTime)
-      gain.gain.linearRampToValueAtTime(0.09, ctx.currentTime + 2.5)
-      gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 7)
-      osc.connect(gain).connect(filter)
-      osc.start()
-      osc.stop(ctx.currentTime + 7.1)
-    }
-    setTimeout(swell, 1700)
+    const echo = ctx.createConvolver()
+    echo.buffer = roomEcho(ctx)
+    const wet = ctx.createGain()
+    wet.gain.value = 0.5
+    echo.connect(wet).connect(master)
+
+    const effects = ctx.createGain()
+    effects.gain.value = 0.9
+    effects.connect(master)
+    effects.connect(echo)
+    const music = ctx.createGain()
+    music.gain.value = 0.55
+    music.connect(master)
+    music.connect(echo)
+    desk = { ctx, master, effects, music }
+    playMusic()
   }
-  swell()
+  // Browsers pause audio when a tab sleeps, so wake it on every call.
+  if (desk.ctx.state !== 'running') void desk.ctx.resume()
 }
 
-function tone(from: number, to: number, seconds: number, volume: number, type: OscillatorType = 'sine', delay = 0) {
-  if (!context || !out || getGame().muted) return
-  const start = context.currentTime + delay
-  const osc = context.createOscillator()
-  const gain = context.createGain()
+export function applyMute() {
+  if (!desk) return
+  const { ctx, master } = desk
+  master.gain.cancelScheduledValues(ctx.currentTime)
+  master.gain.setTargetAtTime(getGame().muted ? 0 : LOUD, ctx.currentTime, 0.02)
+}
+
+/** For the sound button. It also starts the sound if nothing has yet. */
+export function toggleSound() {
+  setGame({ muted: !getGame().muted })
+  startAudio()
+  applyMute()
+  play('place')
+}
+
+/** What a listener would hear now, from 0 to 1. Used by tests. */
+export const loudness = () => (desk && desk.ctx.state === 'running' ? desk.master.gain.value : 0)
+
+function roomEcho(ctx: AudioContext) {
+  const seconds = 2.4
+  const buffer = ctx.createBuffer(2, ctx.sampleRate * seconds, ctx.sampleRate)
+  for (let channel = 0; channel < 2; channel++) {
+    const data = buffer.getChannelData(channel)
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 3
+  }
+  return buffer
+}
+
+/** Each layer has its own notes, speed and voice, getting lighter on the way up. */
+const MOODS: { root: number; scale: number[]; beat: number; voice: OscillatorType; busy: number }[] = [
+  { root: 98, scale: [0, 3, 5, 7, 10], beat: 0.62, voice: 'triangle', busy: 0.4 },
+  { root: 116.5, scale: [0, 2, 3, 7, 9], beat: 0.5, voice: 'sine', busy: 0.6 },
+  { root: 130.8, scale: [0, 2, 5, 7, 9], beat: 0.42, voice: 'triangle', busy: 0.62 },
+  { root: 146.8, scale: [0, 2, 4, 7, 11], beat: 0.34, voice: 'triangle', busy: 0.68 },
+  { root: 174.6, scale: [0, 2, 4, 7, 9], beat: 0.38, voice: 'sine', busy: 0.72 },
+]
+
+const pitch = (root: number, scale: number[], step: number) =>
+  root * 2 ** ((scale[((step % scale.length) + scale.length) % scale.length] + 12 * Math.floor(step / scale.length)) / 12)
+
+function voice(to: AudioNode, frequency: number, start: number, seconds: number, volume: number, type: OscillatorType, attack = 0.01) {
+  const { ctx } = desk!
+  const osc = ctx.createOscillator()
+  const gain = ctx.createGain()
+  osc.type = type
+  osc.frequency.value = frequency
+  gain.gain.setValueAtTime(0.0001, start)
+  gain.gain.exponentialRampToValueAtTime(volume, start + attack)
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + seconds)
+  osc.connect(gain).connect(to)
+  osc.start(start)
+  osc.stop(start + seconds + 0.05)
+}
+
+/** Writes the tune a moment ahead: a slow chord, a soft pulse and a wandering melody. */
+function playMusic() {
+  let next = desk!.ctx.currentTime + 0.1
+  let beat = 0
+  let step = 7
+  const write = () => {
+    const { ctx, music } = desk!
+    if (next < ctx.currentTime) next = ctx.currentTime + 0.05
+    while (next < ctx.currentTime + 0.5) {
+      const mood = MOODS[getGame().layer]
+      const chord = [0, 3, 1, 4][Math.floor(beat / 16) % 4]
+      if (beat % 16 === 0) {
+        for (const note of [0, 2, 4]) voice(music, pitch(mood.root, mood.scale, chord + note + 5), next, mood.beat * 17, 0.07, mood.voice, mood.beat * 4)
+      }
+      if (beat % 4 === 0) voice(music, pitch(mood.root, mood.scale, chord), next, mood.beat * 3, 0.2, 'triangle', 0.03)
+      if (Math.random() < mood.busy) {
+        step = Math.max(8, Math.min(18, step + Math.floor(Math.random() * 5) - 2))
+        voice(music, pitch(mood.root, mood.scale, step), next, 0.9, beat % 4 === 0 ? 0.1 : 0.06, 'sine')
+      }
+      beat++
+      next += mood.beat
+    }
+  }
+  write()
+  setInterval(write, 150)
+}
+
+function sweep(from: number, to: number, seconds: number, volume: number, type: OscillatorType = 'sine', delay = 0) {
+  if (!desk) return
+  const { ctx, effects } = desk
+  const start = ctx.currentTime + delay
+  const osc = ctx.createOscillator()
+  const gain = ctx.createGain()
   osc.type = type
   osc.frequency.setValueAtTime(from, start)
   osc.frequency.exponentialRampToValueAtTime(to, start + seconds)
   gain.gain.setValueAtTime(volume, start)
   gain.gain.exponentialRampToValueAtTime(0.001, start + seconds)
-  osc.connect(gain).connect(out)
+  osc.connect(gain).connect(effects)
   osc.start(start)
   osc.stop(start + seconds)
 }
 
-const SOUNDS = {
-  eat: () => tone(320 + Math.random() * 140, 760, 0.12, 0.2),
-  bite: () => tone(190, 70, 0.14, 0.3, 'sawtooth'),
-  hurt: () => tone(300, 90, 0.3, 0.3, 'square'),
-  dash: () => tone(160, 520, 0.22, 0.14, 'triangle'),
-  sting: () => tone(1400, 200, 0.18, 0.18, 'square'),
-  place: () => tone(420, 640, 0.09, 0.25, 'triangle'),
-  remove: () => tone(420, 180, 0.12, 0.2, 'triangle'),
-  tick: () => tone(700, 720, 0.03, 0.07),
-  gene: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.35, 0.16, 'triangle', i * 0.08)),
-  rise: () => [196, 294, 392, 494, 587, 784].forEach((f, i) => tone(f, f * 1.01, 1.1, 0.14, 'triangle', i * 0.22)),
+/** A burst of filtered noise, for water and impacts. */
+function splash(frequency: number, seconds: number, volume: number) {
+  if (!desk) return
+  const { ctx, effects } = desk
+  const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * seconds), ctx.sampleRate)
+  const data = buffer.getChannelData(0)
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 2
+  const source = ctx.createBufferSource()
+  const filter = ctx.createBiquadFilter()
+  const gain = ctx.createGain()
+  source.buffer = buffer
+  filter.type = 'bandpass'
+  filter.frequency.value = frequency
+  gain.gain.value = volume
+  source.connect(filter).connect(gain).connect(effects)
+  source.start()
 }
 
-export const play = (name: keyof typeof SOUNDS) => SOUNDS[name]()
+let streak = 0
+let lastBite = 0
+
+const SOUNDS = {
+  /** Climbs the scale while you keep eating quickly. */
+  eat: () => {
+    const now = performance.now()
+    streak = now - lastBite < 900 ? Math.min(14, streak + 1) : 0
+    lastBite = now
+    const mood = MOODS[getGame().layer]
+    const note = pitch(mood.root * 4, mood.scale, streak)
+    sweep(note * 0.7, note, 0.13, 0.32)
+    sweep(note * 2, note * 2, 0.08, 0.08)
+  },
+  bite: () => {
+    sweep(190, 60, 0.16, 0.4, 'sawtooth')
+    splash(900, 0.1, 0.5)
+  },
+  hurt: () => {
+    sweep(280, 70, 0.32, 0.34, 'square')
+    splash(300, 0.25, 0.8)
+  },
+  dash: () => {
+    splash(1300, 0.28, 0.7)
+    sweep(170, 560, 0.2, 0.16, 'triangle')
+  },
+  sting: () => sweep(1500, 180, 0.2, 0.22, 'square'),
+  cloud: () => {
+    splash(420, 0.7, 1)
+    sweep(120, 60, 0.5, 0.3)
+  },
+  spark: () => [0, 1, 2, 3].forEach((i) => sweep(900 + i * 420, 1500 + i * 420, 0.14, 0.14, 'sine', i * 0.04)),
+  scan: () => [0, 1].forEach((i) => sweep(1050 + i * 520, 1060 + i * 520, 0.12, 0.17, 'sine', i * 0.1)),
+  place: () => {
+    sweep(300, 640, 0.09, 0.32, 'triangle')
+    splash(2000, 0.04, 0.3)
+  },
+  remove: () => sweep(420, 170, 0.13, 0.25, 'triangle'),
+  tick: () => sweep(720, 740, 0.035, 0.12),
+  gene: () => [523, 659, 784, 1047, 1319].forEach((f, i) => sweep(f, f, 0.4, 0.2, 'triangle', i * 0.08)),
+  rise: () => {
+    splash(700, 1.8, 0.8)
+    ;[196, 294, 392, 494, 587, 784, 988].forEach((f, i) => sweep(f, f * 1.01, 1.2, 0.18, 'triangle', i * 0.2))
+  },
+}
+
+export const play = (name: keyof typeof SOUNDS) => {
+  if (!getGame().muted) SOUNDS[name]()
+}

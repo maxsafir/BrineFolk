@@ -1,5 +1,6 @@
 import { Color, DoubleSide, ShaderMaterial, Vector3 } from 'three'
-import type { Design, Paint } from './design'
+import { INSIDES } from './catalog'
+import { ORGANELLES, type Design } from './design'
 import { centerAt, radiusAt, xAt } from './surface'
 
 /** Light shared by every creature. The backdrop moves these between layers. */
@@ -12,10 +13,10 @@ export const water = {
 
 const vertexShader = /* glsl */ `
 attribute float aSlot;
-attribute vec3 aSway;
+attribute vec3 aSway, aTint;
 attribute float aPhase;
 uniform float uTime, uSwim;
-varying vec3 vRest, vObj, vRay, vNormal, vWorld;
+varying vec3 vRest, vObj, vRay, vNormal, vWorld, vTint, vRestNormal;
 varying float vSlot;
 void main() {
   float beat = uTime * (2.2 + uSwim * 7.0);
@@ -24,8 +25,10 @@ void main() {
   p.y += sin(beat * 0.8 + p.x * 2.1) * (0.03 + 0.05 * uSwim) * (0.3 + tail);
   p.yz *= 1.0 + 0.018 * sin(uTime * 1.9);
   vRest = position;
+  vRestNormal = normal;
   vObj = p;
   vSlot = aSlot;
+  vTint = aTint;
   vec4 world = modelMatrix * vec4(p, 1.0);
   vWorld = world.xyz;
   vNormal = normalize(mat3(modelMatrix) * normal);
@@ -34,23 +37,25 @@ void main() {
 }`
 
 const fragmentShader = /* glsl */ `
-uniform vec3 uBase, uSecond, uGlow, uSky, uDeep, uFog, uCore[3];
-uniform float uTime, uHurt, uScale, uHaze;
-uniform int uPattern;
-varying vec3 vRest, vObj, vRay, vNormal, vWorld;
+uniform vec3 uBase, uSecond, uBelly, uTrim, uGlow, uSky, uDeep, uFog, uCore[4], uInsideColor[4];
+uniform float uTime, uHurt, uScale, uHaze, uStrength, uClear, uVenom, uShock, uBlink;
+uniform int uPattern, uSkin, uInside[4];
+varying vec3 vRest, vObj, vRay, vNormal, vWorld, vTint, vRestNormal;
 varying float vSlot;
 
 vec3 hash(vec3 p) {
   p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)));
   return fract(sin(p) * 43758.5453);
 }
+// The cell the last call landed in, so whole panes can share a tilt.
+vec3 pane;
 vec2 cells(vec3 p) {
   vec3 i = floor(p), f = fract(p);
   float a = 9.0, b = 9.0;
   for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
     vec3 g = vec3(x, y, z);
     float d = length(g + 0.2 + hash(i + g) * 0.6 - f);
-    if (d < a) { b = a; a = d; } else if (d < b) b = d;
+    if (d < a) { b = a; a = d; pane = i + g; } else if (d < b) b = d;
   }
   return vec2(a, b);
 }
@@ -69,51 +74,121 @@ float pattern(vec3 p) {
   if (uPattern == 3) return smoothstep(0.1, 0.3, sin(p.y * k * 3.0 + p.x * 0.6 + wobble));
   if (uPattern == 4) { vec2 c = cells(p * k * 0.6); return 1.0 - smoothstep(0.05, 0.12, c.y - c.x); }
   if (uPattern == 5) return smoothstep(0.48, 0.56, noise(p * k * 0.75));
-  if (uPattern == 6) return smoothstep(0.55, -0.5, p.y + (uScale - 0.5));
+  if (uPattern == 6) return smoothstep(-0.55, 0.5, p.x + (uScale - 0.5) * 1.6);
   if (uPattern == 7) return smoothstep(0.0, 0.25, sin(cells(p * k * 0.34).x * 21.0));
+  if (uPattern == 8) return smoothstep(0.2, 0.35, sin(p.x * k * 2.4 + abs(fract(p.y * k * 0.5) - 0.5) * 7.0));
+  if (uPattern == 9) return 1.0 - smoothstep(0.1, 0.2, abs(noise(p * k * 0.6) - 0.5) * 4.0);
+  if (uPattern == 10) return 1.0 - smoothstep(0.06, 0.1, abs(cells(p * k * 0.6).x - 0.3));
+  if (uPattern == 11) return smoothstep(0.35, 0.45, noise(vec3(p.x * k * 0.35, p.y * k * 2.2, p.z * k * 2.2)));
   return 0.0;
+}
+
+/** How much of one inner body the line of sight passes through. Each kind has its own shape. */
+float inner(vec3 ray, vec3 at, int kind, float seed) {
+  vec3 to = at + 0.03 * vec3(sin(uTime * 0.9 + seed), cos(uTime * 1.1 + seed), 0.0) - vObj;
+  vec3 near = dot(to, ray) * ray - to;
+  float d = length(near);
+  if (kind == 1) { // Powerhouse: a bean with folds across it.
+    float b = length(near * vec3(0.62, 1.35, 1.0));
+    return smoothstep(0.19, 0.16, b) * (0.72 + 0.4 * step(0.0, sin(near.x * 52.0 + near.y * 12.0)));
+  }
+  if (kind == 2) return smoothstep(0.3, 0.28, d) * (0.38 + 0.8 * smoothstep(0.2, 0.29, d)); // Bubble
+  if (kind == 3) return smoothstep(0.21, 0.19, d) * 0.4 + smoothstep(0.1, 0.085, abs(near.x + near.y) * 0.7 + abs(near.x - near.y) * 0.7); // Stone in a sac
+  if (kind == 4) return smoothstep(0.21, 0.18, d) * (0.6 + 0.5 * smoothstep(0.09, 0.07, d)); // Second core
+  if (kind == 5) { // Green body: stacked discs.
+    float b = length(near * vec3(0.7, 1.25, 1.0));
+    return smoothstep(0.21, 0.18, b) * (0.65 + 0.45 * step(0.2, sin(near.y * 62.0)));
+  }
+  return smoothstep(0.25, 0.16, d) * 0.7 + smoothstep(0.11, 0.08, d) * 0.3;
 }
 
 void main() {
   vec3 n = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
   vec3 view = normalize(cameraPosition - vWorld);
+  int slot = int(vSlot + 0.5);
+  float gloss = 38.0, shiny = 0.3;
+  vec3 color;
+  float emit = 0.0, extraRim = 0.0;
+
+  if (slot == 6) {
+    if (uSkin == 1) { // Hide: pebbled bumps.
+      vec3 q = vRest * 8.0;
+      n = normalize(n + (vec3(noise(q), noise(q + 17.0), noise(q + 31.0)) - 0.5) * 0.75);
+    }
+    if (uSkin == 3) { // Glass: flat facets.
+      cells(vRest * 4.6);
+      vec3 f = hash(pane + 3.0);
+      n = normalize(n + (f - 0.5) * 0.55);
+    }
+  }
   float facing = max(0.0, dot(n, view));
   float rim = pow(1.0 - facing, 2.6);
   float light = 0.5 + 0.5 * dot(n, normalize(vec3(-0.25, 1.0, 0.55)));
-  float shine = pow(max(0.0, dot(reflect(-view, n), normalize(vec3(-0.35, 0.85, 0.6)))), 38.0);
 
-  vec3 color;
-  float emit = 0.0;
-  int slot = int(vSlot + 0.5);
   if (slot == 6) {
-    float mark = pattern(vRest);
-    color = mix(uBase, uSecond, mark);
+    float mark = pattern(vRest) * uStrength;
+    float under = smoothstep(0.1, -0.75, vRestNormal.y + 0.18 * noise(vRest * 4.0));
+    color = mix(mix(uBase, uBelly, under), uSecond, mark);
     vec3 ray = normalize(vRay);
-    float inside = 0.0;
-    for (int i = 0; i < 3; i++) {
-      float d = length(cross(ray, uCore[i] - vObj));
-      float r = i == 0 ? 0.24 : 0.13;
-      inside += smoothstep(r, r * 0.6, d) * (i == 0 ? 0.5 : 0.32);
+    float sheer = uClear * (uSkin == 1 ? 0.55 : uSkin == 3 ? 1.15 : 1.0);
+    for (int i = 0; i < 4; i++) {
+      if (uInside[i] < 0) continue;
+      float seen = inner(ray, uCore[i], uInside[i], float(i) * 2.0);
+      color = mix(color, uInsideColor[i], clamp(seen * (0.3 + sheer) * pow(facing, 0.7) * (1.0 - mark * 0.35), 0.0, 0.95));
     }
-    color = mix(color, uGlow, inside * facing * (1.0 - mark * 0.6));
     color = mix(color, color * color * 0.9, rim * 0.5);
-    emit = 0.16 * pow(facing, 1.5);
+    emit = (0.08 + 0.2 * uClear) * pow(facing, 1.5);
+    shiny = 0.75;
+    if (uSkin == 1) { shiny = 0.22; gloss = 12.0; color *= 0.86 + 0.2 * smoothstep(0.05, 0.35, cells(vRest * 9.0).x); }
+    if (uSkin == 2) { // Slime: a wet film with shifting color.
+      gloss = 90.0; shiny = 1.0;
+      vec3 film = 0.5 + 0.5 * cos(6.283 * (facing * 1.3 + noise(vRest * 1.6 + uTime * 0.15) + vec3(0.0, 0.33, 0.67)));
+      color = mix(color, film, 0.16 + 0.3 * rim);
+    }
+    if (uSkin == 3) {
+      vec2 c = cells(vRest * 4.6);
+      float seam = 1.0 - smoothstep(0.02, 0.07, c.y - c.x);
+      color = mix(color, uGlow, seam * 0.5);
+      gloss = 120.0; shiny = 1.3; extraRim = 0.35;
+    }
   } else if (slot == 0) color = uBase;
-  else if (slot == 1) color = uSecond;
+  else if (slot == 1) color = uTrim;
   else if (slot == 2) { color = uGlow; emit = 0.5 + 0.12 * sin(uTime * 2.4 + vRest.x * 4.0); }
-  else if (slot == 3) color = vec3(0.96, 0.92, 0.84);
-  else if (slot == 4) color = vec3(0.035, 0.015, 0.05);
+  else if (slot == 3) { color = vec3(0.96, 0.92, 0.84); shiny = 0.75; }
+  else if (slot == 4) { color = vec3(0.035, 0.015, 0.05); shiny = 0.75; }
+  else if (slot == 7) color = vTint;
+  else if (slot == 8) { color = vTint; emit = 0.42 + 0.22 * sin(uTime * 3.4 + vRest.x * 5.0); shiny = 0.8; }
+  else if (slot >= 9) { // Eyes, with a quick blink now and then.
+    float shut = step(0.965, fract(uTime * 0.21 + uBlink)) + step(0.99, fract(uTime * 0.21 + uBlink + 0.94));
+    if (shut > 0.5) { color = uTrim * 0.8; }
+    else if (slot == 9) color = vec3(0.98, 0.95, 0.88);
+    else if (slot == 10) { color = mix(uGlow, uTrim, 0.35); emit = 0.3; }
+    else color = vec3(0.03, 0.01, 0.05);
+    shiny = 1.0; gloss = 60.0;
+  }
   else color = vec3(0.82, 0.16, 0.24);
 
+  float shine = pow(max(0.0, dot(reflect(-view, n), normalize(vec3(-0.35, 0.85, 0.6)))), gloss);
   vec3 lit = color * mix(uDeep * 0.75 + 0.2, uSky * 0.55 + 0.72, light);
   lit = mix(lit, color, emit);
-  lit += (uSky * 0.5 + uGlow * 0.3) * rim * 0.62;
-  lit += vec3(1.0, 0.97, 0.9) * shine * (slot == 4 || slot == 3 || slot == 6 ? 0.75 : 0.3);
+  lit += (uSky * 0.5 + uGlow * 0.3) * rim * (0.62 + extraRim);
+  lit += vec3(1.0, 0.97, 0.9) * shine * shiny;
   lit = mix(lit, vec3(1.0, 0.25, 0.2), uHurt * 0.7);
+  lit = mix(lit, vec3(0.45, 0.9, 0.12), uVenom * (0.35 + 0.2 * sin(uTime * 9.0)));
+  lit = mix(lit, vec3(0.86, 0.72, 1.0), uShock * (0.4 + 0.3 * step(0.0, sin(uTime * 40.0))));
   lit = mix(lit, uFog, clamp(uHaze + clamp(-vWorld.z - 1.0, 0.0, 30.0) * 0.038, 0.0, 0.93));
   gl_FragColor = vec4(lit, 1.0);
   #include <colorspace_fragment>
 }`
+
+/** Where the core and the three extra bodies float, tail to nose. */
+const PLACES = [[0.5, 0, 0], [0.24, 0.12, 0.1], [0.4, -0.42, 0.2], [0.7, -0.1, 0.1]]
+
+export function insidePlace(body: Design['body'], i: number, out = new Vector3()) {
+  const [t, y, z] = PLACES[i]
+  const r = radiusAt(body, t)
+  return out.set(xAt(body, t), centerAt(body, t) + y * r, z * r)
+}
 
 export function creatureMaterial(design: Design) {
   const material = new ShaderMaterial({
@@ -124,30 +199,48 @@ export function creatureMaterial(design: Design) {
       ...water,
       uBase: { value: new Color() },
       uSecond: { value: new Color() },
+      uBelly: { value: new Color() },
+      uTrim: { value: new Color() },
       uGlow: { value: new Color() },
-      uCore: { value: [new Vector3(), new Vector3(), new Vector3()] },
+      uCore: { value: PLACES.map(() => new Vector3()) },
+      uInside: { value: [0, -1, -1, -1] },
+      uInsideColor: { value: PLACES.map(() => new Color()) },
       uPattern: { value: 0 },
+      uSkin: { value: 0 },
       uScale: { value: 0.5 },
+      uStrength: { value: 1 },
+      uClear: { value: 0.5 },
       uSwim: { value: 0.2 },
       uHurt: { value: 0 },
+      uVenom: { value: 0 },
+      uShock: { value: 0 },
       uHaze: { value: 0 },
+      uBlink: { value: Math.random() },
     },
   })
   dress(material, design)
   return material
 }
 
-/** Applies paint and body shape to a material without rebuilding it. */
-export function dress(material: ShaderMaterial, { paint, body }: { paint: Paint; body: Design['body'] }) {
+/** Applies paint, skin and insides to a material without rebuilding it. */
+export function dress(material: ShaderMaterial, { paint, body, insides }: Pick<Design, 'paint' | 'body' | 'insides'>) {
   const u = material.uniforms
   u.uBase.value.set(paint.base)
   u.uSecond.value.set(paint.second)
+  u.uBelly.value.set(paint.belly)
+  u.uTrim.value.set(paint.trim)
   u.uGlow.value.set(paint.glow)
   u.uPattern.value = paint.pattern
   u.uScale.value = paint.scale
-  const spots = [[0.45, 0, 0], [0.27, 0.3, 0.2], [0.6, -0.4, -0.1]]
-  spots.forEach(([t, y, z], i) => {
-    const r = radiusAt(body, t)
-    u.uCore.value[i].set(xAt(body, t), centerAt(body, t) + y * r, z * r)
+  u.uStrength.value = paint.strength
+  u.uClear.value = paint.clear
+  u.uSkin.value = body.skin
+  u.uInsideColor.value[0].set(paint.glow)
+  PLACES.forEach((_, i) => {
+    insidePlace(body, i, u.uCore.value[i])
+    if (i === 0) return
+    const kind = insides[i - 1]
+    u.uInside.value[i] = kind ? ORGANELLES.indexOf(kind) + 1 : -1
+    if (kind) u.uInsideColor.value[i].set(INSIDES[kind].color)
   })
 }

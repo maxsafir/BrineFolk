@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import type { Group } from 'three'
+import { AdditiveBlending, type Group, type Mesh } from 'three'
 import { creatureGeometry } from '../creature/build'
 import type { Design } from '../creature/design'
 import { creatureMaterial } from '../creature/material'
@@ -10,6 +10,7 @@ import { getSim, type Cell } from '../sim/sim'
 
 export function CellView({ cell }: { cell: Cell }) {
   const group = useRef<Group>(null)
+  const halo = useRef<Mesh>(null)
   const { design } = cell
   const material = useMemo(() => creatureMaterial(design), [design])
   useEffect(() => () => material.dispose(), [material])
@@ -27,11 +28,21 @@ export function CellView({ cell }: { cell: Cell }) {
     const swim = Math.min(1, cell.speed / 4)
     material.uniforms.uSwim.value += (swim - material.uniforms.uSwim.value) * Math.min(1, delta * 6)
     material.uniforms.uHurt.value = cell.hurt
+    const { time } = getSim()
+    material.uniforms.uVenom.value = time < cell.venomUntil ? 1 : 0
+    material.uniforms.uShock.value = time < cell.stunUntil ? 1 : 0
+    if (halo.current) halo.current.scale.setScalar(1.9 + 0.12 * Math.sin(time * 4))
   })
 
   return (
     <group ref={group}>
       <mesh geometry={creatureGeometry(design)} material={material} />
+      {cell.elite && (
+        <mesh ref={halo} position={[0, 0, -0.6]}>
+          <ringGeometry args={[0.9, 1, 48]} />
+          <meshBasicMaterial color="#ffd977" transparent opacity={0.55} blending={AdditiveBlending} depthWrite={false} />
+        </mesh>
+      )}
     </group>
   )
 }
