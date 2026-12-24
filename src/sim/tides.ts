@@ -9,6 +9,7 @@ export const TIDES = {
   bloom: { name: 'Bloom', hint: 'Food everywhere', seconds: 14, color: '#b9f06c' },
   snow: { name: 'Marine snow', hint: 'Scraps drift down', seconds: 16, color: '#fff4dc' },
   hunt: { name: 'Hunting party', hint: 'Beaten hunters pay double', seconds: 20, color: '#ff5f7e' },
+  shadow: { name: 'Something huge', hint: 'Hide beside a rock', seconds: 11, color: '#f0a18c' },
   calm: { name: 'Calm water', hint: 'Hunters rest, guests come out', seconds: 18, color: '#8fd9ff' },
 } as const
 export type TideKind = keyof typeof TIDES
@@ -23,12 +24,27 @@ export interface Guest {
   vy: number
 }
 
+/** The huge one that swims through. */
+export interface Passer {
+  x: number
+  y: number
+  dir: 1 | -1
+  at: number
+  /** Set once the player has been caught or has got away. */
+  done: boolean
+}
+const WARNING = 4.6
+const PASSER_SPEED = 13
+/** Half the height of its open mouth. */
+const GAPE = 2.5
+
 const FIRST_TIDE = 40
 const GUEST_EVERY = 38
 
 export class Tides {
   now: { kind: TideKind; until: number } | null = null
   guest: Guest | null = null
+  passer: Passer | null = null
   private last: TideKind | null = null
   private nextTide = FIRST_TIDE
   private nextGuest = 22
@@ -54,6 +70,18 @@ export class Tides {
         cell.thinkAt = sim.time + 7
       }
     }
+    if (kind === 'shadow') {
+      const { player } = sim
+      const dir = Math.random() < 0.5 ? 1 : -1
+      this.passer = { x: player.x - dir * 32, y: player.y, dir, at: sim.time, done: false }
+      // There is always somewhere to hide.
+      if (!sim.rocks.some((r) => Math.hypot(r.x - player.x, r.y - player.y) < 7.5)) {
+        const side = Math.random() < 0.5 ? 1 : -1
+        sim.addRock(player.x + side * 5, player.y + (Math.random() - 0.5) * 4, 1.35)
+      }
+      play('rumble')
+      sim.version++
+    }
     if (kind === 'calm') {
       this.nextGuest = sim.time
       for (const cell of sim.cells) if (cell.habit === 'hunter' && !cell.elite) cell.calmUntil = this.now.until
@@ -61,7 +89,9 @@ export class Tides {
   }
 
   step(sim: Sim, dt: number) {
+    if (sim.rising) this.passer = null
     if (getGame().mode !== 'play' || sim.rising) return
+    this.movePasser(sim, dt)
     if (this.now && sim.time > this.now.until) {
       this.now = null
       this.nextTide = sim.time + 42 + Math.random() * 28
@@ -72,6 +102,51 @@ export class Tides {
     }
     this.feedTide(sim)
     this.moveGuest(sim, dt)
+  }
+
+  /** Beside a rock, the player is out of reach. */
+  hidden(sim: Sim) {
+    const { player } = sim
+    return sim.rocks.some((rock) => Math.hypot(rock.x - player.x, rock.y - player.y) < rock.size + player.scale + 0.9)
+  }
+
+  private movePasser(sim: Sim, dt: number) {
+    const { passer } = this
+    if (!passer) return
+    const { player } = sim
+    const age = sim.time - passer.at
+    if (age < WARNING) {
+      // It follows your trail until just before it comes.
+      if (age < WARNING - 1.1) passer.y += (player.y - passer.y) * Math.min(1, dt * 3)
+      passer.x = player.x - passer.dir * 24
+      return
+    }
+    passer.x += passer.dir * PASSER_SPEED * dt
+    sim.shake = Math.max(sim.shake, 0.35)
+    const inMouth = (thing: { x: number; y: number }) => Math.abs(thing.y - passer.y) < GAPE && (thing.x - passer.x) * passer.dir > 1 && (thing.x - passer.x) * passer.dir < 4.4
+    sim.food = sim.food.filter((f) => !inMouth(f))
+    for (const cell of sim.cells) {
+      if (cell === player || cell.dead || cell.elite || cell.habit === 'ally' || !inMouth(cell)) continue
+      cell.dead = true
+      sim.pop('burst', cell.x, cell.y, cell.scale)
+    }
+    if (!passer.done && (player.x - passer.x) * passer.dir < 1) {
+      passer.done = true
+      if (Math.abs(player.y - passer.y) < GAPE + 1.5 && !player.dead) setGame({ dna: getGame().dna + 5 })
+      // It is a messy eater.
+      for (let i = 0; i < 16; i++) sim.drop(i % 3 ? 'meat' : 'plant', player.x + (Math.random() - 0.5) * 8, passer.y + (Math.random() - 0.5) * 5, 1)
+    } else if (!passer.done && inMouth(player) && !player.dead && !this.hidden(sim)) {
+      passer.done = true
+      sim.shake = 1
+      player.hurt = 1
+      play('hurt')
+      sim.drain(player, sim.maxHealth(player) * 0.75)
+      player.body.setLinvel({ x: passer.dir * 14, y: 6, z: 0 }, true)
+    }
+    if ((passer.x - player.x) * passer.dir > 30) {
+      this.passer = null
+      sim.version++
+    }
   }
 
   private feedTide(sim: Sim) {

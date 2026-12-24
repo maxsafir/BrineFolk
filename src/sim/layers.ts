@@ -5,11 +5,11 @@ import { randomDesign, seeded, type Habit } from '../creature/random'
  * has its own colors, scenery, creatures and one rule that changes how you play.
  */
 export const LAYERS = [
-  { name: 'The Silt', hint: 'Warm vents cough up food', low: '#2b0f36', mid: '#7a2850', high: '#ff8552', accent: '#ffc46b', dark: 0.6, need: 115, wonder: 'vents', deed: { count: 12, label: 'Eat food from the vents' } },
-  { name: 'Glowbeds', hint: 'Touch a spark to scare hunters', low: '#130b45', mid: '#4a2596', high: '#d45cf0', accent: '#8ffbe0', dark: 0.72, need: 180, wonder: 'sparks', deed: { count: 6, label: 'Touch sparks' } },
-  { name: 'Rose Haze', hint: 'Ride the currents', low: '#5c1f55', mid: '#e0607a', high: '#ffc08a', accent: '#fff0c9', dark: 0.26, need: 230, wonder: 'currents', deed: { count: 45, label: 'Ride the currents' } },
-  { name: 'Greenlight', hint: 'Dash to shake off viruses', low: '#143f3a', mid: '#5f9f45', high: '#f6e27a', accent: '#fbffd0', dark: 0.14, need: 275, wonder: 'viruses', deed: { count: 16, label: 'Shake off viruses' } },
-  { name: 'Skin of the Sea', hint: 'Sunbeams burn bare skin', low: '#4f56c9', mid: '#b99af0', high: '#fff1c4', accent: '#ffffff', dark: 0, need: 290, wonder: 'beams', deed: { count: 7, label: 'Cross the sunbeams' } },
+  { name: 'The Silt', hint: 'Warm vents cough up food', low: '#170d0c', mid: '#5c2f1d', high: '#d27a34', accent: '#ffb02e', dark: 0.6, need: 115, wonder: 'vents', deed: { count: 12, label: 'Eat food from the vents' } },
+  { name: 'Glowbeds', hint: 'Touch a spark to scare hunters', low: '#020d14', mid: '#07303c', high: '#0f6a68', accent: '#7dffd0', dark: 0.72, need: 180, wonder: 'sparks', deed: { count: 6, label: 'Touch sparks' } },
+  { name: 'Rose Haze', hint: 'Ride the currents', low: '#4a1530', mid: '#c4475a', high: '#f3a58c', accent: '#ffe2b0', dark: 0.2, need: 230, wonder: 'currents', deed: { count: 45, label: 'Ride the currents' } },
+  { name: 'Greenlight', hint: 'Dash to shake off viruses', low: '#0c2f22', mid: '#3f7d2f', high: '#d3d556', accent: '#f6ffb0', dark: 0.1, need: 275, wonder: 'viruses', deed: { count: 16, label: 'Shake off viruses' } },
+  { name: 'Skin of the Sea', hint: 'Sunbeams burn bare skin', low: '#0a3d66', mid: '#1f95b5', high: '#a8e6cf', accent: '#fff3b0', dark: 0, need: 290, wonder: 'beams', deed: { count: 7, label: 'Cross the sunbeams' } },
 ] as const
 
 /** Everything shrinks by this much around you when you rise a layer. */
@@ -21,11 +21,31 @@ export const micronsAt = (layer: number, scale = 1) => (START_MICRONS * scale) /
 
 const HABITS: Habit[] = ['grazer', 'grazer', 'hunter', 'grazer', 'hunter']
 
+/** Named by hand, from the smallest to the largest. */
+const NAMES = [
+  'Pipnose', 'Grubbin', 'Snick', 'Dapplewump', 'Thornbelly', 'Moss Bishop', 'Loll', 'Gullet Jack', 'Puddling', 'Vinegar Tom',
+  'Lampgoose', 'Beadle', 'Rakejaw', 'Slow Aunt', 'Hookmother', 'Pinafore', 'Petal Drift', 'Red Clerk', 'Umberlope', 'Longsnip',
+  'Bottlepod', 'Mumblecap', 'Sourmouth', 'Tansy Hulk', 'Glasswort Eel', 'Parasol Cow', 'Lullabell', 'Knucklefin', 'Cathedral', 'Widowspoon',
+  'Great Dumb Bell', 'Moonpuller',
+]
+
+/** One line each for the field book. */
+const NOTES = [
+  'Always hungry, never for long', 'Eats on the move', 'Small bite, large opinion of it', 'Bumps into things on purpose',
+  'Hungriest just after lunch', 'Slow, solemn and full of greens', 'Would rather drift', 'Swallows first, regrets later',
+  'Follows anyone who is kind to it', 'Nobody visits twice', 'Panics in every direction', 'Has one favorite rock',
+  'Bites the water to keep in practice', 'Arrives after the food is gone', 'Patient. That is the worst part', 'A very tidy eater',
+  'Goes where the water goes', 'Counts you before it eats you', 'Startles, flees, forgets why', 'Starts with the tail. Yours',
+  'Hums when it is full', 'Talks to its food', 'Has never once been full', 'Does not notice small things, such as you',
+  'Comes back to where it last saw you', 'Grazes from end to end, then turns around', 'Others sleep near it. Nobody knows why', 'Picks fights, wins half',
+  'So big that it has weather', 'Rarely seen twice by the same creature', 'Has not had a thought since spring', 'The tide may be its fault',
+]
+
 /** Each species has one true size, so yesterday's giant is today's snack. */
 export const SPECIES = Array.from({ length: 32 }, (_, i) => {
   const habit = HABITS[i % HABITS.length]
   const tier = Math.max(0, Math.min(4, Math.floor((i - 3) / 4.27)))
-  return { index: i, habit, tier, design: randomDesign(seeded(i * 131 + 7), { habit, tier, richness: 0.45 + i * 0.017 }), size: 0.34 * 1.225 ** i }
+  return { index: i, name: NAMES[i], note: NOTES[i], habit, tier, design: randomDesign(seeded(i * 131 + 7), { habit, tier, richness: 0.45 + i * 0.017 }), size: 0.34 * 1.225 ** i }
 })
 
 /** Species you can meet in a layer, with their size next to yours. */

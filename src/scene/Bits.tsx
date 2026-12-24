@@ -1,10 +1,10 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, Object3D, ShaderMaterial, Vector3,
+  AdditiveBlending, BufferAttribute, BufferGeometry, Color, InstancedBufferAttribute, Object3D, PlaneGeometry, ShaderMaterial, Vector3,
   type Group, type InstancedMesh, type Mesh,
 } from 'three'
-import { creatureMaterial, water } from '../creature/material'
+import { creatureMaterial, inkOf, water } from '../creature/material'
 import { Mesher, SLOT, type V3 } from '../creature/mesher'
 import { seeded } from '../creature/random'
 import { starterDesign } from '../creature/design'
@@ -31,7 +31,7 @@ function meatGeometry() {
   return m.build()
 }
 
-/** Food needs a simple lit material that works with instancing. */
+/** Food needs a simple material that works with instancing. */
 function FoodKind({ kind }: { kind: 'plant' | 'meat' }) {
   const mesh = useRef<InstancedMesh>(null)
   const helper = useMemo(() => new Object3D(), [])
@@ -43,10 +43,11 @@ function FoodKind({ kind }: { kind: 'plant' | 'meat' }) {
         vertexShader: /* glsl */ `attribute float aSlot; varying float vSlot; varying vec3 vN;
           void main() { vSlot = aSlot; vN = normalize(mat3(instanceMatrix) * normal);
           gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0); }`,
-        fragmentShader: /* glsl */ `uniform vec3 uA, uB, uSky; varying float vSlot; varying vec3 vN;
+        fragmentShader: /* glsl */ `uniform vec3 uA, uB; varying float vSlot; varying vec3 vN;
           void main() { vec3 n = normalize(vN); float l = 0.5 + 0.5 * dot(n, normalize(vec3(-0.3, 1.0, 0.7)));
-          bool core = vSlot > 1.5 && vSlot < 3.5; vec3 c = core ? uB : uA * (0.62 + 0.6 * l);
-          c += (uSky * 0.4 + uB * 0.25) * pow(1.0 - max(0.0, n.z), 2.0); gl_FragColor = vec4(c, 1.0);
+          bool core = vSlot > 1.5 && vSlot < 3.5; vec3 c = core ? uB : uA * mix(0.6, 1.05, smoothstep(0.42, 0.48, l));
+          // Flat tones and an ink edge, like everything else in the water.
+          c = mix(c, vec3(0.03, 0.015, 0.025), 1.0 - smoothstep(0.34, 0.42, n.z)); gl_FragColor = vec4(c, 1.0);
           #include <colorspace_fragment>
           }`,
       }),
@@ -177,7 +178,11 @@ export function RockView({ rock }: { rock: Rock }) {
     mesh.current?.position.set(rock.x, rock.y, -0.2)
     mesh.current?.scale.setScalar(rock.size)
   })
-  return <mesh ref={mesh} geometry={geometry} material={material} />
+  return (
+    <mesh ref={mesh} geometry={geometry} material={material}>
+      <mesh geometry={geometry} material={inkOf(material)} />
+    </mesh>
+  )
 }
 
 /** A bubble carrying another species' gene. */
@@ -222,32 +227,61 @@ const bubbleMaterial = () =>
       float s = pow(max(0.0, dot(vN, normalize(vec3(-0.5, 0.7, 0.5)))), 30.0); gl_FragColor = vec4(1.0, 0.96, 0.8, 0.08 + r * 0.75 + s); }`,
   })
 
-/** Rings that flash where something was eaten, hit or burst. */
+const helper = new Object3D()
+const tint = new Color()
+const MARKS = { eat: 0, hit: 1, burst: 2, gene: 3, spark: 3, call: 4 }
+const MARK_COLORS = { eat: '#ffe9a8', hit: '#ff6a4a', burst: '#ffb02e', gene: '#d9ee7c', spark: '#8ffbe0', call: '#fff3d6' }
+
+/** Drawn marks where something was eaten, hit, burst or called: crumbs, stars, dashes and waves. */
 export function Pops() {
   const mesh = useRef<InstancedMesh>(null)
-  const helper = useMemo(() => new Object3D(), [])
-  const tint = useMemo(() => new Color(), [])
+  const { geometry, material, facts, colors } = useMemo(() => {
+    const g = new PlaneGeometry(2, 2)
+    const f = new InstancedBufferAttribute(new Float32Array(60 * 3), 3)
+    g.setAttribute('aFacts', f)
+    const c = new InstancedBufferAttribute(new Float32Array(60 * 3), 3)
+    g.setAttribute('aColor', c)
+    const m = new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      vertexShader: /* glsl */ `attribute vec3 aFacts, aColor; varying vec3 vFacts, vColor; varying vec2 vP;
+        void main() { vP = position.xy; vFacts = aFacts; vColor = aColor; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+      fragmentShader: /* glsl */ `varying vec3 vFacts, vColor; varying vec2 vP;
+        // Each shape is a distance: below zero is inside, and a thin band outside is ink.
+        void main() {
+          float r = length(vP), a = atan(vP.y, vP.x) / 6.2832 + vFacts.z, age = vFacts.y, d = 1.0;
+          float go = 1.0 - (1.0 - age) * (1.0 - age);
+          if (vFacts.x < 0.5) { float s = (fract(a * 7.0) - 0.5) * r * 0.9; d = length(vec2(s, r - 0.25 - 0.55 * go)) - 0.1 * (1.0 - age); }
+          else if (vFacts.x < 1.5) { float s = abs(fract(a * 9.0) - 0.5) * 2.0; d = max(r - mix(0.4, 0.92, s) * (0.5 + 0.5 * go), mix(0.0, 0.8, age) * (0.7 + 0.3 * s) - r); }
+          else if (vFacts.x < 2.5) { float n = floor(a * 11.0); float s = (fract(a * 11.0) - 0.5) * r * 0.57; float far = 0.35 + 0.5 * go * (0.7 + 0.3 * sin(n * 5.0)); d = length(vec2(s, r - far)) - (0.07 + 0.05 * sin(n * 3.0)) * (1.0 - age); }
+          else if (vFacts.x < 3.5) { float s = abs(fract(a * 14.0) - 0.5) * r * 0.45; d = max(s - 0.03 * (1.0 - age), abs(r - 0.35 - 0.5 * go) - 0.13 * (1.0 - age)); }
+          else { float w = min(abs(r - 0.92 * go), min(abs(r - 0.92 * go + 0.13), abs(r - 0.92 * go + 0.26))); d = max(w - 0.016 * (1.0 - age), abs(fract(a * 3.0) - 0.5) - 0.36); }
+          float ink = 0.03 * (1.0 - age * age);
+          if (d > ink || age >= 1.0) discard;
+          gl_FragColor = vec4(d > 0.0 ? vec3(0.03, 0.012, 0.025) : vColor, 1.0);
+          #include <colorspace_fragment>
+        }`,
+    })
+    return { geometry: g, material: m, facts: f, colors: c }
+  }, [])
   useFrame(() => {
     if (!mesh.current) return
     const sim = getSim()
     sim.pops.forEach((pop, i) => {
-      const age = Math.min(1, (sim.time - pop.at) * 1.8)
+      const age = Math.min(1, (sim.time - pop.at) * (pop.kind === 'eat' ? 2.4 : 1.7))
       helper.position.set(pop.x, pop.y, 0.9)
-      helper.scale.setScalar(pop.size * (0.3 + age * (pop.kind === 'eat' ? 0.5 : 1.3)))
+      helper.scale.setScalar(pop.size * (pop.kind === 'eat' ? 0.75 : pop.kind === 'call' ? 1.2 : 1.35))
       helper.updateMatrix()
       mesh.current!.setMatrixAt(i, helper.matrix)
-      mesh.current!.setColorAt(i, tint.set(pop.kind === 'hit' ? '#ff6a4a' : pop.kind === 'spark' ? '#8ffbe0' : '#ffe9a8').multiplyScalar((1 - age) ** 2))
+      tint.set(MARK_COLORS[pop.kind]).toArray(colors.array, i * 3)
+      facts.setXYZ(i, MARKS[pop.kind], age, (pop.id * 0.37) % 1)
     })
     mesh.current.count = sim.pops.length
     mesh.current.instanceMatrix.needsUpdate = true
-    if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true
+    facts.needsUpdate = true
+    colors.needsUpdate = true
   })
-  return (
-    <instancedMesh ref={mesh} args={[undefined, undefined, 60]} frustumCulled={false}>
-      <ringGeometry args={[0.78, 1, 40]} />
-      <meshBasicMaterial transparent blending={AdditiveBlending} depthWrite={false} />
-    </instancedMesh>
-  )
+  return <instancedMesh ref={mesh} args={[geometry, material, 60]} frustumCulled={false} />
 }
 
 const SPECKS = 260

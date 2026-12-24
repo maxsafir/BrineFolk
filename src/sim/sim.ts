@@ -2,12 +2,15 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import type { Design } from '../creature/design'
 import { hullOf, statsOf, type Effects, type Stats } from '../creature/stats'
 import type { Habit } from '../creature/random'
-import { play } from '../game/audio'
+import { play, tension } from '../game/audio'
 import { announce } from '../game/news'
 import { boostsOf } from '../game/boosts'
 import { DEEDS, DEEDS_NEEDED, absorb, count, enterLayer, finish, getGame, has, hasTrait, mutate, pendingTurn, remark, setGame, type Deed } from '../game/store'
+import { HARDNESS, getSettings } from '../game/settings'
 import { pressure } from '../game/tree'
 import { LAYERS, RISE_SCALE, deedGoal, eliteOf, speciesIn } from './layers'
+import { Calls } from './calls'
+import { giantTrick } from './giants'
 import { Tides } from './tides'
 import { Wonders, friends } from './wonders'
 
@@ -52,6 +55,26 @@ export interface Cell {
   quick: number
   fierce: number
   dead: boolean
+  /** When it last swallowed something, for the lump in its body. */
+  gulpAt: number
+  /** Two cells after a split: when it happened, for the picture. */
+  bornAt: number
+  /** The other half of a split. It goes its own way. */
+  sister: boolean
+  /** A giant's trick: warning sign from 0 to 1, and its clocks. */
+  tell: number
+  trickAt: number
+  /** The last trick that left it dizzy, so that each one counts once. */
+  dizzyAt: number
+  windUntil: number
+  lungeUntil: number
+  /** How far it has faded out of sight, 0 to 1. */
+  fade: number
+  /** Young ones it has shed so far. */
+  shed: number
+  shut: boolean
+  /** Extra push from a giant breathing in. */
+  tug: { x: number; y: number }
 }
 
 export interface Food {
@@ -100,7 +123,7 @@ export interface Pop {
   id: number
   x: number
   y: number
-  kind: 'eat' | 'hit' | 'burst' | 'gene' | 'spark'
+  kind: 'eat' | 'hit' | 'burst' | 'gene' | 'spark' | 'call'
   size: number
   at: number
 }
@@ -128,6 +151,7 @@ export class Sim {
   clouds: Cloud[] = []
   wonders = new Wonders()
   tides = new Tides()
+  calls = new Calls()
   /** True while the player rests against a rock with a sucker. */
   resting = false
   player: Cell
@@ -178,7 +202,7 @@ export class Sim {
       biteAt: 0, stingAt: 0, goal: { x, y }, thinkAt: 0, focus: null, mood: 'wander', calmUntil: 0,
       species, elite: false, venom: 0, venomUntil: 0, venomBy: null, stunUntil: 0,
       tough: 1 + 0.07 * adapt.fight * rival, quick: 1 + 0.025 * adapt.move * rival, fierce: 1 + 0.05 * (adapt.feed + adapt.live * 0.5) * rival,
-      dead: false,
+      dead: false, gulpAt: -9, bornAt: -9, sister: false, tell: 0, trickAt: this.time + 2, dizzyAt: -9, windUntil: 0, lungeUntil: 0, fade: 0, shed: 0, shut: false, tug: { x: 0, y: 0 },
     }
     cell.health = this.maxHealth(cell)
     this.fit(cell)
@@ -189,7 +213,7 @@ export class Sim {
 
   maxHealth(cell: Cell) {
     if (cell.habit === 'player') return cell.stats.health * boostsOf(getGame()).health
-    return cell.stats.health * (cell.scale / 0.5) ** 1.5 * (cell.habit === 'ally' ? 1.2 : 0.75) * cell.tough * (cell.elite ? 2.2 : 1)
+    return cell.stats.health * (cell.scale / 0.5) ** 1.5 * (cell.habit === 'ally' ? 1.2 : 0.75) * cell.tough * (cell.elite ? 1.3 : 1)
   }
 
   private fit(cell: Cell) {
@@ -204,7 +228,7 @@ export class Sim {
     this.player.design = design
     this.player.stats = statsOf(design)
     for (const cell of this.cells) {
-      if (cell.habit !== 'ally') continue
+      if (cell.habit !== 'ally' || cell.species >= 0 || cell.sister) continue
       cell.design = design
       cell.stats = this.player.stats
       this.fit(cell)
@@ -212,6 +236,20 @@ export class Sim {
     this.player.health = this.maxHealth(this.player)
     this.fit(this.player)
     this.version++
+  }
+
+  /** A cell that has changed divides. One half is you. The other swims off in the old shape. */
+  divide(old: Design) {
+    const { player } = this
+    if (player.dead || this.rising) return
+    const side = player.heading + Math.PI / 2
+    const sister = this.spawn(old, 'ally', player.scale * 0.95, player.x + Math.cos(side) * 0.3, player.y + Math.sin(side) * 0.3)
+    sister.sister = true
+    sister.heading = player.heading
+    sister.bornAt = player.bornAt = this.time
+    sister.goal = { x: player.x + Math.cos(side) * 40, y: player.y + Math.sin(side) * 40 }
+    this.pop('gene', player.x, player.y, 3)
+    play('divide')
   }
 
   /** Turns a place on a creature into a place in the water. */
@@ -260,13 +298,17 @@ export class Sim {
       const at = this.place(initial)
       const size = between(0.7, 1.7)
       if (this.rocks.every((r) => Math.hypot(r.x - at.x, r.y - at.y) > r.size + size + 2)) {
-        const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(at.x, at.y, 0))
-        this.rocks.push({ id: this.ids++, ...at, size, layer, body, collider: this.world.createCollider(RAPIER.ColliderDesc.ball(size * 0.86), body) })
-        this.version++
+        this.addRock(at.x, at.y, size)
       }
     }
     if (!initial) this.special()
     if (initial && (this.cells.length <= CELLS || this.food.length < FOOD)) this.fill(true)
+  }
+
+  addRock(x: number, y: number, size: number) {
+    const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(x, y, 0))
+    this.rocks.push({ id: this.ids++, x, y, size, layer: getGame().layer, body, collider: this.world.createCollider(RAPIER.ColliderDesc.ball(size * 0.86), body) })
+    this.version++
   }
 
   /** The layer's giant, and the player's daughters. */
@@ -284,7 +326,7 @@ export class Sim {
       announce('giant', String(kind.index))
     }
     const wanted = Number(hasTrait('twin1')) + Number(hasTrait('twin2')) + boostsOf(getGame()).daughters
-    if (this.time > this.twinAt && this.cells.filter((c) => c.habit === 'ally').length < wanted) {
+    if (this.time > this.twinAt && this.cells.filter((c) => c.habit === 'ally' && c.species < 0 && !c.sister).length < wanted) {
       this.twinAt = this.time + 12
       this.spawn(this.player.design, 'ally', this.player.scale * 0.6, this.player.x - 1, this.player.y - 0.6)
     }
@@ -383,6 +425,7 @@ export class Sim {
     }
     this.feed()
     this.wonders.step(this, STEP)
+    this.calls.step(this, STEP)
     this.tides.step(this, STEP)
     this.settle()
     this.reel()
@@ -406,6 +449,7 @@ export class Sim {
       this.fit(cell)
     } else {
       this.think(cell)
+      if (cell.elite && !this.rising) giantTrick(this, cell, STEP)
       dx = cell.goal.x - cell.x
       dy = cell.goal.y - cell.y
       effort = cell.mood === 'wander' ? 0.45 : 1
@@ -421,10 +465,10 @@ export class Sim {
     const facing = Math.cos(cell.heading)
     if (Math.abs(facing) > 0.15) cell.up += (Math.sign(facing) - cell.up) * 0.12
 
-    const stunned = this.time < cell.stunUntil
+    const stunned = this.time < cell.stunUntil || cell.shut || this.time < cell.windUntil
     const zoom = isPlayer && this.time < this.zoomUntil ? 1.35 : 1
     const boosts = boostsOf(getGame())
-    const pace = isPlayer ? (this.dashing > 0 ? 2.5 + 0.45 * Math.min(2, cell.stats.jet) : 1) * boosts.speed : cell.habit === 'ally' ? 1.15 : 0.62 * cell.quick
+    const pace = isPlayer ? (this.dashing > 0 ? 2.5 + 0.45 * Math.min(2, cell.stats.jet) : 1) * boosts.speed : cell.habit === 'ally' ? 1.15 : (this.time < cell.lungeUntil ? 2.5 : 0.62) * cell.quick
     // Floats help on the way up. Viruses hanging on slow you down.
     const lift = Math.sin(cell.heading) * cell.stats.lift * 0.45
     const load = isPlayer ? Math.max(0.55, 1 - this.wonders.gripping * 0.06) : 1
@@ -433,7 +477,10 @@ export class Sim {
     cell.speed += (target - cell.speed) * 0.2
     const knock = cell.body.linvel()
     const keep = cell.hurt > 0.5 ? 0.85 : 0.1
-    const flow = isPlayer && this.resting ? { x: 0, y: 0 } : this.wonders.flow(cell.x, cell.y, this.time)
+    const flow = isPlayer && this.resting ? { x: 0, y: 0 } : { ...this.wonders.flow(cell.x, cell.y, this.time) }
+    flow.x += cell.tug.x
+    flow.y += cell.tug.y
+    cell.tug = { x: 0, y: 0 }
     cell.body.setLinvel({
       x: (Math.cos(cell.heading) * cell.speed + flow.x) * (1 - keep) + knock.x * keep,
       y: (Math.sin(cell.heading) * cell.speed + flow.y) * (1 - keep) + knock.y * keep,
@@ -542,7 +589,7 @@ export class Sim {
     if (this.study.done >= 1) this.learn(nearest.species)
   }
 
-  private learn(species: number) {
+  learn(species: number) {
     const game = getGame()
     if (game.mode !== 'play' || species < 0 || game.studied.includes(species)) return
     setGame({ studied: [...game.studied, species], dna: game.dna + 3 * boostsOf(game).studyPay })
@@ -554,6 +601,7 @@ export class Sim {
   }
 
   private think(cell: Cell) {
+    if (cell.sister) return
     if (cell.habit === 'ally') {
       const foe = this.cells.find((c) => !c.dead && !friends(c, cell) && c.species >= 0 && (c.focus === this.player || this.player.focus === c) && Math.hypot(c.x - cell.x, c.y - cell.y) < 6)
       cell.focus = foe ?? null
@@ -590,6 +638,8 @@ export class Sim {
         const size = other === this.player ? other.scale * other.stats.bulk * boosts.bulk : other.scale
         const prey = cell.habit === 'hunter' && size < cell.scale * 1.15 && other.design !== cell.design
         const threat = other.stats.bite > 5 && other.habit !== 'ally' && size > cell.scale * 1.15 && other.habit !== 'grazer'
+        // Kinds you have befriended leave you alone.
+        if (other === this.player && getGame().friends.includes(cell.species)) continue
         if ((prey || threat) && distance < nearest) {
           best = other
           nearest = distance
@@ -636,6 +686,7 @@ export class Sim {
             f.vy += (dy + dx * (pull > 0.5 ? 0.7 : 0)) * strength
           }
           if (distance > reach) return true
+          cell.gulpAt = this.time
           if (cell === this.player) {
             count(f.kind)
             if (f.warm) this.achieve('wonder')
@@ -710,8 +761,15 @@ export class Sim {
   }
 
   private damage(cell: Cell, amount: number, by: Cell, effects?: Effects) {
-    if (cell.dead) return
-    cell.health -= (amount / (1 + cell.stats.guard)) * (cell === this.player ? boostsOf(getGame()).hurt : 1)
+    if (cell.dead || cell.sister) return
+    if (by === this.player && getGame().friends.includes(cell.species)) {
+      // Biting a friend ends the friendship with its whole kind.
+      setGame({ friends: getGame().friends.filter((id) => id !== cell.species) })
+      announce('foe', String(cell.species))
+    }
+    if (cell.elite && this.time < cell.stunUntil) amount *= 2.5
+    if (by.elite) amount *= 0.42
+    cell.health -= (amount * (cell.shut ? 0.08 : 1) / (1 + cell.stats.guard)) * (cell === this.player ? boostsOf(getGame()).hurt * HARDNESS[getSettings().hard].hurt : 1)
     cell.hurt = 1
     if (effects) {
       this.poison(cell, effects.venom, by)
@@ -752,7 +810,7 @@ export class Sim {
     for (let i = 0; i < chunks; i++) this.drop('meat', cell.x + between(-0.3, 0.3), cell.y + between(-0.3, 0.3), 1.6)
     if (cell === this.player) {
       this.respawn = 1.6
-      setGame({ growth: Math.floor(getGame().growth * 0.9) })
+      setGame({ growth: Math.floor(getGame().growth * (1 - HARDNESS[getSettings().hard].loss)) })
       count('death')
       remark('death')
     } else if (ours) {
@@ -852,6 +910,7 @@ export class Sim {
   }
 
   private tidy() {
+    tension.level = this.player.dead ? 0 : this.cells.reduce((most, c) => (c.focus === this.player && c.mood === 'chase' && !c.dead ? Math.max(most, c.elite ? 1 : 0.6) : most), this.tides.passer ? 1 : 0)
     const far = (thing: { x: number; y: number }, limit = FAR) =>
       Math.abs(thing.x - this.player.x) > limit * 1.15 || Math.abs(thing.y - this.player.y) > limit * 0.85
     const before = this.cells.length + this.rocks.length

@@ -1,11 +1,13 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MathUtils, Vector3 } from 'three'
+import { getSettings } from '../game/settings'
 import { getGame, setGame, useGame } from '../game/store'
 import { getSim } from '../sim/sim'
 import { Food, GeneView, Pops, RockView, Specks } from './Bits'
-import { CellView, Giants } from './Creatures'
+import { CellView, Giants, PasserView } from './Creatures'
 import { GuestView } from './Partners'
+import { Wordmark } from './Wordmark'
 import { WondersView } from './WondersView'
 
 const MOVES: Record<string, [number, number]> = {
@@ -17,14 +19,18 @@ export function GameScene() {
   const { camera, gl } = useThree()
   const [, redraw] = useState(0)
   // Partners show on the body as soon as they move in.
-  useGame()
+  const { mode } = useGame()
   const input = useMemo(() => ({ keys: new Set<string>(), pointer: null as null | { x: number; y: number } }), [])
   const spot = useMemo(() => new Vector3(), [])
   const clock = useRef(0)
 
   useEffect(() => {
     const sim = getSim()
-    if (sim.player.design !== getGame().design) sim.reshape(getGame().design)
+    if (sim.player.design !== getGame().design) {
+      const old = sim.player.design
+      sim.reshape(getGame().design)
+      if (getGame().mode === 'play') sim.divide(old)
+    }
     camera.rotation.set(0, 0, 0)
     camera.position.set(sim.player.x, sim.player.y, 13.5)
 
@@ -40,7 +46,13 @@ export function GameScene() {
       else getSim().dash()
     }
     const down = (e: KeyboardEvent) => {
-      if (e.code === 'Escape' && getGame().mode === 'log') setGame({ mode: 'play' })
+      if (e.code === 'Escape') {
+        if (getGame().mode === 'log') return setGame({ mode: 'play' })
+        if (getGame().mode === 'play' && !getGame().offer) {
+          e.stopImmediatePropagation()
+          return setGame({ mode: 'pause' })
+        }
+      }
       if (getGame().mode !== 'play' || getGame().offer) return
       if (e.code in MOVES) {
         input.keys.add(e.code)
@@ -51,11 +63,15 @@ export function GameScene() {
         getSim().dash()
       }
       if (e.code === 'KeyQ') getSim().puff()
+      if (e.code === 'KeyF' && !e.repeat) getSim().calls.call(getSim())
       if (e.code === 'KeyE') setGame({ mode: 'edit' })
       if (e.code === 'KeyL') setGame({ mode: 'life' })
     }
     const up = (e: KeyboardEvent) => input.keys.delete(e.code)
     const clear = () => input.keys.clear()
+    // Looking away stops the water.
+    const away = () => document.hidden && getGame().mode === 'play' && !getGame().offer && setGame({ mode: 'pause' })
+    document.addEventListener('visibilitychange', away)
     window.addEventListener('pointermove', move)
     const calm = (e: Event) => e.preventDefault()
     canvas.addEventListener('contextmenu', calm)
@@ -66,6 +82,7 @@ export function GameScene() {
     return () => {
       window.removeEventListener('pointermove', move)
       canvas.removeEventListener('contextmenu', calm)
+      document.removeEventListener('visibilitychange', away)
       canvas.removeEventListener('pointerdown', press)
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
@@ -78,7 +95,7 @@ export function GameScene() {
     const sim = getSim()
     const { player, steer } = sim
     const { mode } = getGame()
-    if (mode === 'log' || getGame().offer) return
+    if (mode === 'log' || mode === 'pause' || getGame().offer) return
 
     if (mode !== 'play') {
       // On the title and ending screens the cell wanders by itself.
@@ -116,7 +133,7 @@ export function GameScene() {
     camera.position.x += (player.x - camera.position.x) * ease
     camera.position.y += (player.y - camera.position.y) * ease
     // A short shake when hits land.
-    const jolt = sim.shake ** 2 * 0.22
+    const jolt = getSettings().shake ? sim.shake ** 2 * 0.22 : 0
     camera.position.x += Math.sin(sim.time * 71) * jolt
     camera.position.y += Math.cos(sim.time * 83) * jolt
     const back = 13.5 - Math.sin(sim.rising * Math.PI) * 4.5
@@ -130,11 +147,13 @@ export function GameScene() {
       <Specks />
       {sim.rocks.map((rock) => <RockView key={rock.id} rock={rock} />)}
       <Food />
+      <PasserView />
       {sim.cells.map((cell) => <CellView key={cell.id} cell={cell} />)}
       {sim.genes.map((gene) => <GeneView key={gene.id} gene={gene} />)}
       <WondersView />
       <GuestView />
       <Pops />
+      {mode === 'title' && <Wordmark />}
     </>
   )
 }

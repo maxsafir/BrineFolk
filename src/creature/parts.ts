@@ -6,7 +6,7 @@ import { Mesher, SLOT, type V3 } from './mesher'
  * Every part grows out along +Y from the skin, with +X toward the nose.
  * Each has three forms. Shapes are built once and reused.
  */
-const { base, second, glow, white, dark, flesh, eyeWhite, iris, pupil } = SLOT
+const { base, second, glow, white, dark, flesh, eyeWhite } = SLOT
 const TAU = Math.PI * 2
 
 const taper = (root: number, tip = 0.01) => (s: number) => root + (tip - root) * s
@@ -26,13 +26,11 @@ function lips(m: Mesher, radius: number, height: number, thick: number) {
   m.ball([0, height - thick * 0.7, 0], [radius, thick * 0.7, radius], dark)
 }
 
-/** An eyeball looking along +Y: a gold iris with a bar pupil, set in a colored cup. */
+/** An eyeball in a colored cup. The shader paints the iris, so it can look around. */
 function eyeball(m: Mesher, at: V3, r: number, sway = 0) {
   const [x, y, z] = at
   m.ball([x, y - r * 0.18, z], [r * 1.12, r * 0.95, r * 1.12], second, sway)
-  m.ball(at, r, (u) => (u < 0.3 ? iris : eyeWhite), sway)
-  m.ball([x, y + r * 0.7, z], [r * 0.34, r * 0.36, r * 0.46], pupil, sway)
-  m.ball([x + r * 0.14, y + r, z - r * 0.16], r * 0.13, eyeWhite, sway)
+  m.ball(at, r, eyeWhite, sway)
 }
 
 function hook(m: Mesher, a: number, reach: number, height: number, thick: number, curl: number) {

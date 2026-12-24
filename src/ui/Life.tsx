@@ -26,17 +26,18 @@ const REASONS: Record<Axis, [IconName, keyof Tally, string][]> = {
   diet: [['plant', 'plant', 'plants eaten'], ['bite', 'meat', 'meat eaten']],
   temper: [['sight', 'study', 'species studied'], ['rival', 'kill', 'creatures beaten']],
   motion: [['dash', 'dash', 'dashes']],
-  bond: [['twin', 'kept', 'partners kept'], ['bite', 'eaten', 'partners eaten']],
+  bond: [['twin', 'kept', 'partners kept'], ['friend', 'friend', 'friends made'], ['bite', 'eaten', 'partners eaten']],
 }
 
 const KIND_NAMES: Record<Moment['kind'], string> = {
-  evolve: 'Evolved', mutation: 'Mutation', gene: 'Absorbed gene', giant: 'Beat a giant', kept: 'Kept partner', eaten: 'Ate partner', turn: 'Chose', death: 'Died', deed: 'Layer goal',
+  evolve: 'Evolved', mutation: 'Mutation', gene: 'Absorbed gene', giant: 'Beat a giant', kept: 'Kept partner', eaten: 'Ate partner', turn: 'Chose', death: 'Died', deed: 'Layer goal', friend: 'Befriended',
 }
 
 function momentName({ kind, id }: Moment) {
   if (kind === 'turn') return turnById(id)?.name
   if (kind === 'kept' || kind === 'eaten') return PARTNERS[id as keyof typeof PARTNERS]?.name
   if (kind === 'giant' || kind === 'death' || kind === 'deed') return ''
+  if (kind === 'friend') return SPECIES[Number(id)].name
   const node = nodeById(id)
   return node && describe(node.gives).name
 }
@@ -47,13 +48,13 @@ function MomentDot({ moment }: { moment: Moment }) {
   const label = name ? `${KIND_NAMES[kind]}: ${name}` : KIND_NAMES[kind]
   return (
     <li className={`moment m-${kind}`} title={label} aria-label={label}>
-      {kind === 'giant' ? <img className="picture" src={speciesThumb(Number(id), SPECIES[Number(id)].design)} alt="" />
+      {kind === 'giant' || kind === 'friend' ? <img className="picture" src={speciesThumb(Number(id), SPECIES[Number(id)].design)} alt="" />
         : kind === 'death' ? <Icon name="skull" />
         : kind === 'deed' ? <Icon name={DEED_ICONS[id]} />
         : kind === 'turn' ? <Icon name={TURN_ICONS[id] ?? 'tree'} />
         : kind === 'kept' || kind === 'eaten' ? <PartnerPic id={id as keyof typeof PARTNERS} />
         : <BranchPicture id={id} />}
-      {(kind === 'mutation' || kind === 'gene' || kind === 'eaten') && <Icon name={kind === 'mutation' ? 'dice' : kind === 'gene' ? 'dna' : 'bite'} />}
+      {(kind === 'mutation' || kind === 'gene' || kind === 'eaten' || kind === 'friend') && <Icon name={kind === 'friend' ? 'friend' : kind === 'mutation' ? 'dice' : kind === 'gene' ? 'dna' : 'bite'} />}
     </li>
   )
 }
@@ -80,13 +81,16 @@ function Strata({ game }: { game: Game }) {
   )
 }
 
-function Gift({ legacy, before, game, chosen, onPick }: { legacy: Legacy; before: Legacy; game: Game; chosen?: boolean; onPick?: () => void }) {
+/** One gift, written beside the part of the creature it would shape. */
+function Gift({ legacy, before, game, onPick }: { legacy: Legacy; before: Legacy; game: Game; onPick?: () => void }) {
   const { axis, value, name, later, now, strength, side } = legacy
   const [low, high] = AXIS_ICONS[axis]
   const changed = before.side !== side
   const inner = (
     <>
-      <div className="scale" aria-label={`${AXIS_NAMES[axis][0]} to ${AXIS_NAMES[axis][1]}: ${Math.round(value * 100)}`}>
+      <h3>{name}<span aria-label={`Strength ${strength} of 3`}>{[1, 2, 3].map((n) => <i key={n} className={n <= strength ? 'on' : ''} />)}</span></h3>
+      <p>{onPick ? now : later}</p>
+      <div className="scale" aria-label={`${AXIS_NAMES[axis][0]} to ${AXIS_NAMES[axis][1]}: ${Math.round(value * 100)}`} title={`${AXIS_NAMES[axis][0]} or ${AXIS_NAMES[axis][1].toLowerCase()}`}>
         <Icon name={low} />
         <span className="line">
           <i className="ghost" style={{ left: `${50 + before.value * 48}%` }} />
@@ -94,16 +98,26 @@ function Gift({ legacy, before, game, chosen, onPick }: { legacy: Legacy; before
         </span>
         <Icon name={high} />
       </div>
-      <h3>{name}<span aria-label={`Strength ${strength} of 3`}>{[1, 2, 3].map((n) => <i key={n} className={n <= strength ? 'on' : ''} />)}</span></h3>
-      <p>{onPick ? now : later}</p>
       <div className="why">
         {REASONS[axis].map(([icon, key, label]) => <span key={key} title={label}><Icon name={icon} />{game.tally[key]}</span>)}
-        {game.turns.map((id) => turnById(id)).filter((turn) => turn?.push[axis]).map((turn) => <span key={turn!.id} title={turn!.name}><Icon name={TURN_ICONS[turn!.id]} /></span>)}
       </div>
     </>
   )
-  const className = `gift ${axis}${changed ? ' changed' : ''}${chosen ? ' chosen' : ''}`
-  return onPick ? <button className={className} onClick={onPick} aria-label={`Pass on ${name}. ${now}`}>{inner}</button> : <div className={className}>{inner}</div>
+  const className = `gift ${axis}${changed ? ' changed' : ''}`
+  return onPick ? <button className={className} data-call={axis} onClick={onPick} aria-label={`Pass on ${name}. ${now}`}>{inner}</button> : <div className={className} data-call={axis}>{inner}</div>
+}
+
+/** What a whole life came to. */
+function Sum({ game }: { game: Game }) {
+  const { tally, seconds } = game
+  const rows: [IconName, number | string, string][] = [
+    ['again', `${Math.max(1, Math.round(seconds / 60))} min`, 'swimming'],
+    ['plant', Math.round(tally.plant + tally.meat), 'meals'],
+    ['rival', tally.kill, 'beaten'],
+    ['friend', tally.friend, 'befriended'],
+    ['skull', tally.death, 'deaths'],
+  ]
+  return <ul className="sum">{rows.map(([icon, value, label]) => <li key={label}><Icon name={icon} /><b>{value}</b> {label}</li>)}</ul>
 }
 
 /** The fork in the road after a layer: three ways to go, and no way back. */
@@ -169,17 +183,22 @@ export function Life() {
           <input value={name} maxLength={16} spellCheck={false} aria-label="The name of your kind" onChange={(e) => setGame({ name: e.target.value })} />
           <Icon name="pencil" />
         </label>
-        <p className="someday-note">{ending ? 'You reached the light. Choose one gift for your next kind.' : 'What your kind could become one day'}</p>
+        <p className="someday-note">{ending ? 'Choose one gift to pass on to your next kind' : 'What your kind could become one day'}</p>
+        <svg className="leaders" aria-hidden="true">{AXES.map((axis) => <g key={axis}><path data-line={axis} className="under" /><path data-line={axis} /></g>)}</svg>
         <div className="gifts">
           {after.map((legacy, i) => (
             <Gift key={legacy.axis} legacy={legacy} before={before[i]} game={game}
               onPick={ending ? () => { play('turn'); resetSim(); restart(legacyId(legacy)) } : undefined} />
           ))}
         </div>
+        {ending && <Sum game={game} />}
         {waiting ? <Fork game={game} /> : (
           <div className="row">
             {ending ? (
-              <button className="round" onClick={() => setGame({ mode: 'play', growth: 0 })} aria-label="Keep swimming as this kind" title="Keep swimming as this kind"><Icon name="play" /></button>
+              <ul className="menu small">
+                <li><button onClick={() => setGame({ mode: 'play', growth: 0 })}>Keep swimming</button></li>
+                <li><button onClick={() => setGame({ mode: 'title', growth: 0 })}>Main menu</button></li>
+              </ul>
             ) : (
               <button className="round big" onClick={() => setGame({ mode: 'play' })} aria-label="Back to the water" title="Back to the water"><Icon name="play" /></button>
             )}

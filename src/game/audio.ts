@@ -1,3 +1,4 @@
+import { getSettings } from './settings'
 import { getGame, setGame } from './store'
 
 /**
@@ -30,11 +31,11 @@ export function startAudio() {
     echo.connect(wet).connect(master)
 
     const effects = ctx.createGain()
-    effects.gain.value = 0.9
+    effects.gain.value = getSettings().effects
     effects.connect(master)
     effects.connect(echo)
     const music = ctx.createGain()
-    music.gain.value = 0.55
+    music.gain.value = getSettings().music * 0.9
     music.connect(master)
     music.connect(echo)
     desk = { ctx, master, effects, music }
@@ -49,6 +50,12 @@ export function applyMute() {
   const { ctx, master } = desk
   master.gain.cancelScheduledValues(ctx.currentTime)
   master.gain.setTargetAtTime(getGame().muted ? 0 : LOUD, ctx.currentTime, 0.02)
+}
+
+export function applyVolume() {
+  if (!desk) return
+  desk.effects.gain.setTargetAtTime(getSettings().effects, desk.ctx.currentTime, 0.02)
+  desk.music.gain.setTargetAtTime(getSettings().music * 0.9, desk.ctx.currentTime, 0.02)
 }
 
 /** For the sound button. It also starts the sound if nothing has yet. */
@@ -113,6 +120,10 @@ function playMusic() {
         for (const note of [0, 2, 4]) voice(music, pitch(mood.root, mood.scale, chord + note + 5), next, mood.beat * 17, 0.07, mood.voice, mood.beat * 4)
       }
       if (beat % 4 === 0) voice(music, pitch(mood.root, mood.scale, chord), next, mood.beat * 3, 0.2, 'triangle', 0.03)
+      if (tension.level > 0 && getGame().mode === 'play') {
+        voice(music, beat % 2 ? 62 : 49, next, 0.26, 0.5 * tension.level, 'sine', 0.008)
+        if (tension.level > 0.8 && beat % 2 === 0) voice(music, pitch(mood.root, mood.scale, chord) * 1.06, next + mood.beat / 2, 0.3, 0.09, 'sawtooth')
+      }
       if (Math.random() < mood.busy) {
         step = Math.max(8, Math.min(18, step + Math.floor(Math.random() * 5) - 2))
         voice(music, pitch(mood.root, mood.scale, step), next, 0.9, beat % 4 === 0 ? 0.1 : 0.06, 'sine')
@@ -159,6 +170,9 @@ function splash(frequency: number, seconds: number, volume: number) {
   source.start()
 }
 
+/** How hunted the player is, from 0 to 1. The music leans in with a drum. */
+export const tension = { level: 0 }
+
 let streak = 0
 let lastBite = 0
 
@@ -198,6 +212,24 @@ const SOUNDS = {
     splash(500, 1.2, 0.6)
     ;[131, 196, 262, 330, 392].forEach((f, i) => sweep(f, f, 1.4, 0.18, 'triangle', i * 0.06))
   },
+  call: () => [0, 1].forEach((i) => sweep(520 + i * 180, 700 + i * 160, 0.2, 0.2, 'sine', i * 0.11)),
+  /** Each answer in a duet lands one note higher. */
+  answer: (n = 1) => [0, 1].forEach((i) => sweep(520 * 1.25 ** n, 660 * 1.25 ** n, 0.24, 0.22, 'triangle', i * 0.12)),
+  friend: () => [523, 659, 880, 1047].forEach((f, i) => sweep(f, f * 1.03, 0.5, 0.18, 'sine', i * 0.13)),
+  growl: () => {
+    sweep(90, 46, 0.8, 0.42, 'sawtooth')
+    splash(160, 0.7, 0.8)
+  },
+  rumble: () => {
+    sweep(38, 58, 3.6, 0.55, 'triangle')
+    sweep(55, 41, 4.2, 0.3, 'sawtooth')
+    splash(90, 3, 1)
+  },
+  divide: () => {
+    sweep(180, 520, 0.4, 0.28, 'sine')
+    sweep(180, 390, 0.5, 0.24, 'sine', 0.12)
+    splash(900, 0.3, 0.6)
+  },
   scan: () => [0, 1].forEach((i) => sweep(1050 + i * 520, 1060 + i * 520, 0.12, 0.17, 'sine', i * 0.1)),
   place: () => {
     sweep(300, 640, 0.09, 0.32, 'triangle')
@@ -212,6 +244,6 @@ const SOUNDS = {
   },
 }
 
-export const play = (name: keyof typeof SOUNDS) => {
-  if (!getGame().muted) SOUNDS[name]()
+export const play = (name: keyof typeof SOUNDS, n?: number) => {
+  if (!getGame().muted) SOUNDS[name](n)
 }

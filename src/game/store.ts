@@ -6,12 +6,12 @@ import { TURNS, emptyTally, type Tally } from './legacy'
 import { PARTNER_MEAL, type PartnerId } from './partners'
 import { STARTERS, TREE, isOpen, nodeById, priceOf, type TraitId } from './tree'
 
-export type Mode = 'title' | 'play' | 'edit' | 'log' | 'life' | 'fossils' | 'end'
+export type Mode = 'title' | 'intro' | 'play' | 'pause' | 'edit' | 'log' | 'life' | 'fossils' | 'finale' | 'end'
 
 /** Something worth remembering, for the life story. */
 export interface Moment {
   layer: number
-  kind: 'evolve' | 'mutation' | 'gene' | 'giant' | 'kept' | 'eaten' | 'turn' | 'death' | 'deed'
+  kind: 'evolve' | 'mutation' | 'gene' | 'giant' | 'kept' | 'eaten' | 'turn' | 'death' | 'deed' | 'friend'
   id: string
 }
 
@@ -48,6 +48,8 @@ export interface Game {
   offer: PartnerId | null
   /** A gift carried over from an earlier run. */
   heirloom: string | null
+  /** Species won over by calling. They never hunt you. */
+  friends: readonly number[]
   tally: Readonly<Tally>
   story: readonly Moment[]
   /** The body as it was when each layer ended. */
@@ -88,6 +90,7 @@ const newGame = (): Game => ({
   partners: [],
   offer: null,
   heirloom: null,
+  friends: [],
   tally: emptyTally(),
   story: [],
   portraits: [],
@@ -102,6 +105,7 @@ function load(): Game {
     const saved = localStorage.getItem(KEY)
     if (!saved) return newGame()
     const game: Game = { ...newGame(), ...JSON.parse(saved), mode: 'title', offer: null }
+    game.tally = { ...emptyTally(), ...game.tally }
     // A choice cannot be owed for layers that were finished before choices existed.
     if (game.turns.length < game.layer - 1) game.turns = [...game.turns, ...TURNS.slice(game.turns.length, game.layer - 1).map(() => '')]
     // Species studied in this layer before goals existed still count.
@@ -227,10 +231,10 @@ export function finish() {
     setGame({ finished: true, portraits: [...game.portraits, game.design] })
     leaveFossil(game)
   }
-  setGame({ mode: 'end' })
+  setGame({ mode: 'finale' })
 }
 
-export const restart = (heirloom: string | null = null) => setGame({ ...newGame(), muted: game.muted, heirloom, mode: 'edit' })
+export const restart = (heirloom: string | null = null) => setGame({ ...newGame(), muted: game.muted, heirloom, mode: 'intro' })
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener)

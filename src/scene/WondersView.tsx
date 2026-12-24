@@ -5,6 +5,7 @@ import { water } from '../creature/material'
 import { Mesher, SLOT } from '../creature/mesher'
 import { getGame } from '../game/store'
 import { LAYERS } from '../sim/layers'
+import { CLOSED } from '../sim/calls'
 import { getSim } from '../sim/sim'
 import { BEAM_GAP, BEAM_HALF } from '../sim/wonders'
 
@@ -190,7 +191,7 @@ function Beams() {
         vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: `uniform float uTime; varying vec2 vUv; void main() { float x = abs(vUv.x - 0.5) * 2.0;
           float a = (1.0 - x) * 0.5 + smoothstep(1.0, 0.9, x) * 0.12; a *= 0.72 + 0.28 * sin(vUv.x * 24.0 + uTime * 1.2) * sin(vUv.x * 9.0 - uTime * 0.7);
-          gl_FragColor = vec4(1.0, 0.95, 0.7, a * (0.3 + vUv.y * 0.7)); }`,
+          gl_FragColor = vec4(1.0, 0.95, 0.7, a * (0.12 + vUv.y * 0.3)); }`,
       }),
     [],
   )
@@ -272,7 +273,7 @@ function StudyRing() {
   useFrame(() => {
     if (!mesh.current) return
     const { study } = getSim()
-    mesh.current.visible = !!study && getGame().mode === 'play'
+    mesh.current.visible = !!study && !getSim().calls.duet && getGame().mode === 'play'
     if (!study) return
     mesh.current.position.set(study.cell.x, study.cell.y, 1)
     mesh.current.scale.setScalar(study.cell.scale * 1.5 + 0.35)
@@ -280,6 +281,49 @@ function StudyRing() {
   })
   return (
     <mesh ref={mesh} material={material} renderOrder={5}>
+      <circleGeometry args={[1, 64]} />
+    </mesh>
+  )
+}
+
+/** During a duet, a ring closes on a dotted mark around the creature. Call when they meet. */
+function DuetRing() {
+  const mesh = useRef<Mesh>(null)
+  const material = useMemo(
+    () =>
+      new ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        depthTest: false,
+        uniforms: { uRing: { value: 1 }, uHits: { value: 0 } },
+        vertexShader: `varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `uniform float uRing, uHits; varying vec2 vP; void main() { float r = length(vP), a = atan(vP.x, vP.y) / 6.2832 + 0.5;
+          float close = step(uRing, ${CLOSED.toFixed(2)});
+          float ring = smoothstep(0.05, 0.035, abs(r - (0.4 + 0.52 * max(0.0, uRing))));
+          float edge = smoothstep(0.075, 0.06, abs(r - (0.4 + 0.52 * max(0.0, uRing))));
+          float mark = smoothstep(0.03, 0.018, abs(r - 0.4)) * step(0.4, fract(a * 22.0));
+          float third = floor(a * 3.0);
+          float won = smoothstep(0.045, 0.03, abs(r - 0.4)) * step(third + 0.5, uHits) * step(0.08, fract(a * 3.0));
+          vec3 c = mix(vec3(0.08, 0.04, 0.07), mix(vec3(0.97, 0.92, 0.8), vec3(1.0, 0.69, 0.18), close), max(ring, max(mark, won)));
+          if (won > 0.5) c = vec3(0.72, 0.86, 0.34);
+          gl_FragColor = vec4(c, max(max(edge, ring), max(mark, won)));
+          #include <colorspace_fragment>
+          }`,
+      }),
+    [],
+  )
+  useFrame(() => {
+    if (!mesh.current) return
+    const { duet } = getSim().calls
+    mesh.current.visible = !!duet && getGame().mode === 'play'
+    if (!duet) return
+    mesh.current.position.set(duet.cell.x, duet.cell.y, 1.1)
+    mesh.current.scale.setScalar(Math.max(1.7, duet.cell.scale * 3))
+    material.uniforms.uRing.value = duet.ring
+    material.uniforms.uHits.value = duet.hits
+  })
+  return (
+    <mesh ref={mesh} material={material} renderOrder={6} visible={false}>
       <circleGeometry args={[1, 64]} />
     </mesh>
   )
@@ -296,6 +340,7 @@ export function WondersView() {
       {wonder === 'beams' && <Beams />}
       <Clouds />
       <StudyRing />
+      <DuetRing />
     </>
   )
 }

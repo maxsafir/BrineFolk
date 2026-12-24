@@ -2,7 +2,7 @@ import { Color, Matrix4, Mesh, OrthographicCamera, Scene, WebGLRenderer, type Bu
 import { creatureGeometry } from '../creature/build'
 import { GENES } from '../creature/catalog'
 import { SKINS, starterDesign, type Design, type GeneType, type Paint, type PartType } from '../creature/design'
-import { creatureMaterial, dress } from '../creature/material'
+import { creatureMaterial, dress, inkOf, water } from '../creature/material'
 import { Mesher, SLOT } from '../creature/mesher'
 import { markShape, partShape } from '../creature/parts'
 
@@ -14,16 +14,18 @@ const starter = starterDesign()
 const model: Design = { ...starter, parts: [], paint: { ...starter.paint, trim: '#ffb347', pattern: 0 } }
 const material = creatureMaterial(model)
 const mesh = new Mesh<BufferGeometry>(undefined, material)
+const line = new Mesh<BufferGeometry>(undefined, inkOf(material, 0.022))
+mesh.add(line)
 scene.add(mesh)
 camera.position.z = 8
 
-function snap(geometry: BufferGeometry, pad: number) {
+function snap(geometry: BufferGeometry, pad: number, pixels = 144) {
   if (!renderer) {
     renderer = new WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true })
-    renderer.setSize(144, 144, false)
     renderer.setClearColor(new Color(0), 0)
   }
-  mesh.geometry = geometry
+  if (renderer.domElement.width !== pixels) renderer.setSize(pixels, pixels, false)
+  mesh.geometry = line.geometry = geometry
   geometry.computeBoundingBox()
   geometry.computeBoundingSphere()
   geometry.boundingBox!.getCenter(mesh.position).negate().applyEuler(mesh.rotation)
@@ -31,7 +33,11 @@ function snap(geometry: BufferGeometry, pad: number) {
   camera.left = camera.bottom = -r
   camera.right = camera.top = r
   camera.updateProjectionMatrix()
+  // Pictures are small, so their pen dots are too.
+  const dot = water.uDot.value
+  water.uDot.value = pixels > 200 ? dot : 5
   renderer.render(scene, camera)
+  water.uDot.value = dot
   return renderer.domElement.toDataURL()
 }
 
@@ -81,6 +87,14 @@ export const speciesThumb = (index: number, design: Design) =>
     mesh.rotation.set(0.15, -0.35, 0)
     // Not freed, because the same body may be swimming in the world.
     return snap(creatureGeometry(design), 0.95)
+  })
+
+/** A large drawing for the field book. */
+export const speciesPlate = (index: number, design: Design) =>
+  once(`plate${index}`, () => {
+    dress(material, design)
+    mesh.rotation.set(0.12, -0.3, 0)
+    return snap(creatureGeometry(design), 0.9, 640)
   })
 
 const bodies = new WeakMap<Design, string>()

@@ -1,9 +1,9 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { DoubleSide, Mesh, MeshBasicMaterial, Plane, Raycaster, Vector2, Vector3, type BufferGeometry, type Group } from 'three'
+import { DoubleSide, Euler, Mesh, MeshBasicMaterial, Plane, Raycaster, Vector2, Vector3, type BufferGeometry, type Group } from 'three'
 import { bodyMesh, creatureGeometry, placePart } from '../creature/build'
 import { LIMITS, RINGS, type Part } from '../creature/design'
-import { creatureMaterial, dress, insidePlace } from '../creature/material'
+import { creatureMaterial, dress, inkOf, insidePlace } from '../creature/material'
 import { partShape } from '../creature/parts'
 import { centerAt, locate, pointAt, radiusAt, xAt } from '../creature/surface'
 import { play } from '../game/audio'
@@ -21,6 +21,8 @@ export function EditorScene() {
   const { camera, gl, size } = useThree()
   const table = useRef<Group>(null)
   const floating = useRef<Mesh>(null)
+  const eyes = useRef({ x: 0, y: 0 })
+  const feel = useRef({ parts: 0, hop: 0, sulk: 0 })
   const turn = useRef({ x: 0.12, y: -0.35, dragging: false })
   const material = useMemo(() => creatureMaterial(getGame().design), [])
   const bodyProxy = useMemo(() => new Mesh(undefined, new MeshBasicMaterial({ side: DoubleSide })), [])
@@ -158,6 +160,7 @@ export function EditorScene() {
       }
     }
     const move = (e: PointerEvent) => {
+      eyes.current = { x: e.clientX, y: e.clientY }
       if (carry.part) follow(e.clientX, e.clientY)
       else if (turn.current.dragging) {
         turn.current.y += (e.clientX - lastX) * 0.008
@@ -206,6 +209,8 @@ export function EditorScene() {
   }, [camera, gl, bodyProxy])
 
   const point = useMemo(() => new Vector3(), [])
+  const gaze = useMemo(() => new Vector3(), [])
+  const back = useMemo(() => new Euler(), [])
   useFrame(({ camera: cam }, rawDelta) => {
     const group = table.current
     if (!group) return
@@ -219,6 +224,25 @@ export function EditorScene() {
     const fit = (tab === 'evolve' ? 0.36 : 1) * Math.min(1.25, 3.4 / getGame().design.body.length) * Math.min(1, size.width / size.height / 1.35)
     group.scale.setScalar(group.scale.x + (fit - group.scale.x) * ease)
     material.uniforms.uSwim.value = 0.12
+
+    // It watches the pointer, hops when it gains something and sulks when it loses it.
+    const now = getGame().design.parts.length
+    const mood = feel.current
+    if (now > mood.parts && mood.parts) mood.hop = 1
+    if (now < mood.parts) mood.sulk = 1
+    mood.parts = now
+    mood.hop = Math.max(0, mood.hop - rawDelta * 2)
+    mood.sulk = Math.max(0, mood.sulk - rawDelta * 1.4)
+    if (tab !== 'evolve') {
+      group.position.y += Math.sin(mood.hop * Math.PI) * 0.05
+      const squash = Math.sin(mood.hop * Math.PI * 3) * 0.09 * mood.hop
+      group.scale.set(group.scale.x, fit * (1 + squash), group.scale.z)
+      group.rotation.z = Math.sin(mood.sulk * 40) * 0.05 * mood.sulk
+    }
+    point.set((eyes.current.x / size.width) * 2 - 1, 1 - (eyes.current.y / size.height) * 2, 0)
+    gaze.set(point.x * 1.4 - 0.2, point.y * 1.2, 0.6).applyEuler(back.set(-group.rotation.x, -group.rotation.y, 0, 'YXZ')).normalize()
+    material.uniforms.uLook.value.lerp(gaze, ease)
+    material.uniforms.uMood.value = mood.sulk > 0 ? -0.9 * Math.min(1, mood.sulk * 2) : 0
     if (floating.current) floating.current.visible = carry.part !== null && !carry.attached
 
     // Pin the on-screen handles to the body.
@@ -254,6 +278,7 @@ export function EditorScene() {
       <Specks />
       <group ref={table}>
         <mesh geometry={geometry} material={material} frustumCulled={false} />
+        <mesh geometry={geometry} material={inkOf(material)} frustumCulled={false} />
         <Coats partners={partners} body={design.body} />
       </group>
       <mesh ref={floating} material={material} visible={false} rotation={[0.3, -0.3, 0]} />

@@ -83,13 +83,17 @@ export class Mesher {
   }
 
   ball(at: V3, size: number | V3, slot: number | ((u: number, w: number) => number), sway = 0, phase = 0) {
+    const start = this.count
     const s = typeof size === 'number' ? v([size, size, size]) : v(size)
     const unit = (u: number, w: number) =>
       new Vector3(Math.sin(u * Math.PI) * Math.cos(w * Math.PI * 2), Math.cos(u * Math.PI), Math.sin(u * Math.PI) * Math.sin(w * Math.PI * 2))
-    return this.grid(12, 16, (u, w) => unit(u, w).multiply(s).add(v(at)), slot, {
+    this.grid(12, 16, (u, w) => unit(u, w).multiply(s).add(v(at)), slot, {
       normal: (u, w) => unit(u, w).divide(s).normalize(),
       sway: () => [new Vector3(sway, 0, 0), phase],
     })
+    // Eyes remember their own middle, so the shader can turn the pupil.
+    for (let i = start; i < this.count; i++) if (this.slot[i] >= SLOT.eyeWhite) this.tint.splice(i * 3, 3, ...at)
+    return this
   }
 
   /**
@@ -107,7 +111,9 @@ export class Mesher {
       const n = new Vector3().fromArray(other.normal, i * 3).applyQuaternion(q)
       const sway = new Vector3().fromArray(other.sway, i * 3).multiply(scale).applyQuaternion(q)
       const recolor = tint && other.slot[i] === SLOT.second
-      this.vertex(at, n, recolor ? as : other.slot[i], sway, other.phase[i], other.uv[i * 2], other.uv[i * 2 + 1], tint)
+      const eye = other.slot[i] >= SLOT.eyeWhite
+      const middle = eye ? new Vector3().fromArray(other.tint, i * 3).applyMatrix4(matrix).toArray() : tint
+      this.vertex(at, n, recolor ? as : other.slot[i], sway, other.phase[i], other.uv[i * 2], other.uv[i * 2 + 1], middle)
     }
     for (const i of other.index) this.index.push(i + start)
     return this

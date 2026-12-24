@@ -64,6 +64,7 @@ export function Tree() {
     <>
       <div className="tree">
         <svg viewBox="-75 -50 150 100" aria-hidden="true">
+          {TREE.filter((n) => owned.includes(n.id)).map((n) => <path key={n.id} d={tendril(n)} className="under" />)}
           {TREE.map((n) => (
             <path
               key={n.id}

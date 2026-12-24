@@ -5,6 +5,7 @@ import { useNews, type News } from '../game/news'
 import { DEEDS, DEEDS_NEEDED, getGame, hasTrait, setGame, useGame, type Deed } from '../game/store'
 import { TREE, describe, isOpen, nodeById, priceOf } from '../game/tree'
 import { LAYERS, SPECIES, deedGoal, micronsAt } from '../sim/layers'
+import { GIANTS } from '../sim/giants'
 import { getSim } from '../sim/sim'
 import { TIDES, guestColor, type TideKind } from '../sim/tides'
 import { Icon, type IconName } from './icons'
@@ -24,6 +25,8 @@ const NEWS: Record<News['kind'], [IconName, string]> = {
   species: ['log', 'Studied'],
   giant: ['rival', 'Giant nearby'],
   deed: ['check', 'Layer goal done'],
+  friend: ['friend', 'New friend'],
+  foe: ['bite', 'No longer a friend'],
 }
 
 /** Picture notes that slide in and leave again by themselves. */
@@ -38,7 +41,8 @@ function Notes() {
         return (
           <li key={key} className={kind}>
             {branch ? <BranchPicture id={id} /> : <img className="picture" src={speciesThumb(Number(id), SPECIES[Number(id)].design)} alt="" />}
-            <span><Icon name={icon} /> {label}{branch && <b>{describe(branch.gives).name}</b>}</span>
+            <span><Icon name={icon} /> {label}{<b>{branch ? describe(branch.gives).name : kind === 'giant' ? GIANTS[getGame().layer].name : SPECIES[Number(id)].name}</b>}{kind === 'giant' && GIANTS[getGame().layer].hint}</span>
+            {kind === 'friend' && <b className="plus"><Icon name="dna" />5</b>}
             {kind === 'species' && <b className="plus"><Icon name="dna" />3</b>}
           </li>
         )
@@ -49,7 +53,7 @@ function Notes() {
 
 const DEED_RING = 2 * Math.PI * 21
 const WONDER_ICONS: IconName[] = ['vent', 'spark', 'current', 'memory', 'beam']
-const TIDE_ICONS: Record<TideKind, IconName> = { bloom: 'plant', snow: 'snow', hunt: 'rival', calm: 'current' }
+const TIDE_ICONS: Record<TideKind, IconName> = { bloom: 'plant', snow: 'snow', hunt: 'rival', shadow: 'skull', calm: 'current' }
 
 /** The three goals of this layer. Two of them, and a full meter, open the way up. */
 function Deeds() {
@@ -82,7 +86,7 @@ function Deeds() {
 }
 
 export function Hud() {
-  const { layer, growth, dna, fresh, owned, studied, design } = useGame()
+  const { layer, growth, dna, fresh, owned, studied, design, tally } = useGame()
   const health = useRef<SVGCircleElement>(null)
   const dash = useRef<SVGCircleElement>(null)
   const dark = useRef<HTMLDivElement>(null)
@@ -93,6 +97,10 @@ export function Hud() {
   const tideBar = useRef<HTMLElement>(null)
   const [tide, setTide] = useState<TideKind | null>(null)
   const [moved, setMoved] = useState(false)
+  const [fight, setFight] = useState(false)
+  const [duet, setDuet] = useState(false)
+  const bossBar = useRef<HTMLElement>(null)
+  const gloom = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let frame = 0
@@ -115,6 +123,12 @@ export function Hud() {
         element.style.opacity = at ? '0.9' : '0'
         if (at) element.style.transform = `rotate(${Math.atan2(player.y - at.y, at.x - player.x)}rad) translate(${reach})`
       }
+      const boss = getSim().cells.find((c) => c.elite && !c.dead && Math.hypot(c.x - player.x, c.y - player.y) < 9)
+      setFight(!!boss)
+      if (boss && bossBar.current) bossBar.current.style.width = `${Math.max(0, boss.health / getSim().maxHealth(boss)) * 100}%`
+      setDuet(!!getSim().calls.duet)
+      const threat = tides.passer ? (tides.hidden(getSim()) ? 0.35 : 0.8) : 0
+      if (gloom.current) gloom.current.style.opacity = String(threat)
       const { guest } = tides
       const guestAway = guest ? Math.hypot(guest.x - player.x, guest.y - player.y) : 99
       aim(visitor.current, guest && guestAway > 3 && guestAway < 15 ? guest : null, '25vh')
@@ -163,6 +177,7 @@ export function Hud() {
   return (
     <div className="hud">
       <div className="dark" ref={dark} />
+      <div className="gloom" ref={gloom} />
 
       <ol className="climb" aria-label={`Layer ${layer + 1} of ${LAYERS.length}`}>
         {LAYERS.map((water, i) => (
@@ -191,7 +206,15 @@ export function Hud() {
         </div>
       )}
 
+      {fight && !tide && (
+        <div className="boss on-water" role="status">
+          {GIANTS[layer].name}
+          <span className="bar"><b ref={bossBar} /></span>
+        </div>
+      )}
+
       <SoundButton />
+      <button className="round pausing" onClick={() => setGame({ mode: 'pause' })} aria-label="Pause" title="Pause (Esc)"><Icon name="pause" /></button>
       <button className="round story" onClick={() => setGame({ mode: 'life' })} aria-label="Your story and what comes next" title="Your story (L)">
         <Icon name="life" />
       </button>
@@ -219,6 +242,12 @@ export function Hud() {
       )}
 
       <h2 className="layer-name" key={layer}>{LAYERS[layer].name}<small>{LAYERS[layer].hint}</small></h2>
+
+      <button className="round calling" onClick={(e) => { getSim().calls.call(getSim()); e.currentTarget.blur() }} aria-label="Call to a creature" title="Call to a creature (F)">
+        <Icon name="call" />
+      </button>
+      {moved && duet && tally.friend < 2 && <p className="tip">Press F again when the ring closes. Three times makes a friend.</p>}
+      {moved && !duet && tally.friend === 0 && layer === 0 && growth > 12 && <p className="tip">Near a calm creature, press F to call to it.</p>}
 
       {!moved && layer === 0 && (
         <p className="tip">Move the mouse to swim. Click to dash.</p>

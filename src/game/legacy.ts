@@ -92,9 +92,11 @@ export interface Tally {
   kept: number
   eaten: number
   death: number
+  /** Creatures won over by calling. */
+  friend: number
 }
 
-export const emptyTally = (): Tally => ({ plant: 0, meat: 0, kill: 0, giant: 0, study: 0, dash: 0, kept: 0, eaten: 0, death: 0 })
+export const emptyTally = (): Tally => ({ plant: 0, meat: 0, kill: 0, giant: 0, study: 0, dash: 0, kept: 0, eaten: 0, death: 0, friend: 0 })
 
 const clamp = (value: number) => Math.max(-1, Math.min(1, value))
 
@@ -108,7 +110,7 @@ export function leaning(game: Life, axis: Axis) {
   if (axis === 'diet') value = ((t.meat * 1.3 - t.plant) / (t.meat * 1.3 + t.plant + 14)) * 0.7
   if (axis === 'temper') {
     const fierce = t.kill + t.giant * 3
-    const gentle = t.study * 1.5
+    const gentle = t.study * 1.5 + t.friend * 3
     value = ((fierce - gentle) / (fierce + gentle + 6)) * 0.7
   }
   if (axis === 'motion') {
@@ -119,7 +121,7 @@ export function leaning(game: Life, axis: Axis) {
     value = Math.max(-0.7, Math.min(0.7, built))
   }
   if (axis === 'bond') {
-    const near = t.kept * 1.2 + game.partners.length + (owned.includes('twin1') ? 2 : 0) + (owned.includes('twin2') ? 2 : 0)
+    const near = t.kept * 1.2 + t.friend * 0.7 + game.partners.length + (owned.includes('twin1') ? 2 : 0) + (owned.includes('twin2') ? 2 : 0)
     const apart = t.eaten * 1.6 + 1.2
     value = ((near - apart) / (near + apart + 2)) * 0.7
   }

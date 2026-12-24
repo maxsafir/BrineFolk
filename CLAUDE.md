@@ -5,7 +5,7 @@ An original 3D creature-evolution game for the browser. It is inspired by the ge
 Stack: TypeScript, Vite, React Three Fiber / Three.js, Rapier physics (used directly through `@dimforge/rapier3d-compat`).
 
 ## Current scope
-Microbial phase only. Read `docs/microbial-phase.md` before changing gameplay. Back new biology with a source there, and list anything invented as invented. Every part needs a clear shape, a real effect in the world and a price. Prefer pictures to words on screen. Designs are never changed in place, because meshes and stats are cached by design. Do not start later phases until I ask.
+Microbial phase only. Read `docs/microbial-phase.md` before changing gameplay. Back new biology with a source there, and list anything invented as invented. Every part needs a clear shape, a real effect in the world and a price. Prefer pictures to words on screen. Keep the handmade look described there. Designs are never changed in place, because meshes and stats are cached by design. Do not start later phases until I ask.
 
 ## Commands
 - `npm run dev`: local server
@@ -13,11 +13,11 @@ Microbial phase only. Read `docs/microbial-phase.md` before changing gameplay. B
 
 ## Layout
 - `src/creature/`: designs as data, names and prices (`catalog.ts`), part shapes, body surface, paint shader, what parts do, and the imagined descendant (`heir.ts`)
-- `src/sim/`: the living world on Rapier and each layer's special rule (`wonders.ts`), sea events and guests (`tides.ts`), with no drawing code
-- `src/scene/`: draws the world
+- `src/sim/`: the living world on Rapier and each layer's special rule (`wonders.ts`), sea events, guests and the huge visitor (`tides.ts`), giants' tricks (`giants.ts`), calling (`calls.ts`), with no drawing code
+- `src/scene/`: draws the world, the title letters (`Wordmark.tsx`), and the opening and ending (`StoryScenes.tsx`)
 - `src/editor/`: the creature editor
-- `src/game/`: saved progress, the evolution tree, partners, turning points and gifts (`legacy.ts`), what they do (`boosts.ts`), fossils and generated sound
-- `src/ui/`: title, in-game display, life story, offers, fossils, icons, styles
+- `src/game/`: saved progress, settings (`settings.ts`), the evolution tree, partners, turning points and gifts (`legacy.ts`), what they do (`boosts.ts`), fossils and generated sound
+- `src/ui/`: main menu, settings and pause (`Menu.tsx`), opening and ending words (`Story.tsx`), in-game display, field book (`Log.tsx`), life story, offers, fossils, icons, styles
 - `src/App.tsx`: wires the modules together
 
 ## Rules

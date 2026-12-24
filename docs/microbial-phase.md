@@ -6,13 +6,27 @@ You are one cell on the dark floor of the sea. You eat, grow and rise through fi
 
 ## Original by design
 
-The game is its own work. Do not copy Spore's name, interface, creatures, parts, art, music, levels or text, or those of any other game. Our own choices are the side-on view, the climb toward light, the five layers, the jelly bodies with visible insides, the part shapes, the names, the life story drawn as layers of sea floor, the turning points, the gifts and the generated sound.
+The game is its own work. Do not copy Spore's name, interface, creatures, parts, art, music, levels or text, or those of any other game. Our own choices are the cut-paper and ink look, the living letters of the title, the side-on view, the climb toward light, the five layers, the jelly bodies with visible insides, the part shapes, the names, the life story drawn as layers of sea floor, the turning points, the gifts and the generated sound.
 
 Broad ideas we learned from:
 
 - **Spore:** build with your hands, see it at once, let parts do things, and show how a life so far shapes what comes next. [Review](https://www.gamedeveloper.com/game-platforms/analysis-integrated-character-creation-in-spore)
 - **Modern Warfare (2019):** change a part's form instead of climbing levels, with [a price for every gain](https://www.gamesradar.com/call-of-duty-modern-warfare-gunsmith-system).
 - **Plague Inc:** [new abilities can turn up mid-run](https://plagueinc.wiki.gg/wiki/Mutation), and points earned in play buy the next step. Our tree of life, its branches, its look and everything on it are our own.
+
+## Look
+
+Everything should look made by hand. Shapes are cut paper with uneven edges, creatures have ink outlines, flat colors and pen-dot shadows, and each layer has its own scenery and palette. Avoid glass panels, soft glows, gradients on panels and rows of equal cards. The lettering is [Londrina Solid](https://github.com/marcelommp/Londrina-Typeface) by the Londrina Solid Authors, under the Open Font License.
+
+## Start, pause and end
+
+- **Main menu:** continue, start a new kind, see fossils, change settings.
+- **Opening:** a sleeping cell sinks to the dark floor, wakes and gets its name.
+- **Settings:** music, sounds, shaking, less flashing, how harsh the water is, and a list of keys.
+- **Pause:** Escape stops the water.
+- **Ending:** your cell reaches the light, its past bodies swim by, and the imagined descendant walks in. Then you see the numbers of your run and pass on one gift.
+
+Any key such as Space skips the opening and the ending.
 
 ## Two things to spend
 
@@ -50,9 +64,35 @@ Four branches grow out of your creature: feeding, moving, fighting and living. T
 
 To rise, you need a full growth meter and two of three goals: study new species, beat the giant, or meet the layer's own goal. The third is optional and pays DNA like the others.
 
+## Giants
+
+One giant rules each layer. Each has one trick and gives it away in time. After a trick it is dizzy for a moment: it cannot bite, and hits count for more than double.
+
+| Giant | Trick | Sign |
+| --- | --- | --- |
+| Old Gristle | Charges | Shivers first |
+| The Lamplighter | Fades out of sight | Reappears when hurt |
+| Mother Churn | Breathes in and pulls you close | Warms in color, and a dash breaks free |
+| Nine-in-One | Sheds young ones that hunt you, up to eight | Wobbles, and loses some health each time |
+| Shutface | Shuts, and bites do almost nothing | Turns pale while shut |
+
+## Calling and friends
+
+Press F near a creature that is not hunting you. It answers with a closing ring. Call again as the ring meets the dotted mark, three times in all, and it becomes a friend. Calling too early scares it.
+
+A friend swims and fights beside you, up to three at once. Its whole kind stops hunting you until you bite one of them. Friends count toward living together and living gently in the life story.
+
+## Field book
+
+The book (top right) holds all 32 species. Staying close to a creature draws it into the book, with its name, size, parts, strengths and home layers.
+
+## Splitting
+
+When you leave the editor with a changed body, your cell divides. You are the new shape, and the old one swims away.
+
 ## Sea events
 
-Now and then the water changes for a short while: a bloom of food, marine snow, a hunting party whose hunters pay double, or calm water that brings out guests.
+Now and then the water changes for a short while: a bloom of food, marine snow, a hunting party whose hunters pay double, calm water that brings out guests, or something huge that swims through. When it comes, hide beside a rock. One bite takes most of your health. It leaves scraps behind.
 
 ## Partners
 
@@ -119,6 +159,9 @@ The life story (L key) stacks every evolution, partner, giant and choice in the 
 | Dead bits sink from the surface for weeks and feed the deep. [28] | Marine snow is a food event. |
 | Living with a predator pushed a single-celled alga to form many-celled groups within 50 weeks. [29] | How you live shapes your descendant. |
 | A molecule from bacteria makes the closest living relatives of animals form colonies. [30] | Partners push you toward living together. |
+| Resting algae from Baltic mud grew again after almost 7,000 years. [31] | The game opens with a sleeping cell waking on the sea floor. |
+| Some ciliates release proteins into the water that steer growth and mating. [32] | Creatures can answer each other's calls. |
+| Many single-celled creatures reproduce by dividing in two. [33] | Your cell splits when it changes. |
 
 ## Invented for play
 
@@ -126,6 +169,9 @@ The life story (L key) stacks every evolution, partner, giant and choice in the 
 - No real cell has fins, jaws or a face like these.
 - Sizes on the scale bar and in the species log follow the game's own scale. All species are made up.
 - What genes, skins, traits and inner bodies do is simplified: a second core does not really earn anything, and a balance stone does not really make cells nimble.
+- Calling is a game. Real cells signal with chemicals, mostly to their own kind, and do not make friends across species.
+- A dividing cell makes two near copies. It does not leave its old shape behind.
+- The giants, their tricks, the huge visitor, and all names and notes in the field book are made up.
 - Daughter cells that fight beside you, giants that carry genes, and rivals that answer your choices within minutes are game ideas.
 - Vents puff out the same green food you find elsewhere. Real vent microbes are not plants.
 - Jets, sea event timing, horns that work on every hunter, and how strongly each partner helps are game ideas. The cleaners, night lights and brewers borrow from guts, squid and bacteria, not from cells carrying partners like these.
@@ -165,3 +211,6 @@ The life story (L key) stacks every evolution, partner, giant and choice in the 
 28. NOAA, [What is marine snow?](https://oceanservice.noaa.gov/facts/marinesnow.html)
 29. Herron et al., [*De novo* origins of multicellularity in response to predation](https://link.springer.com/article/10.1038/s41598-019-39558-8), 2019
 30. Alegado et al., [A bacterial molecule triggers colonies in choanoflagellates](https://pmc.ncbi.nlm.nih.gov/articles/PMC3463246), 2012
+31. Bolius et al., [Resurrection of a diatom after 7000 years from anoxic Baltic Sea sediment](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11742256/), 2025
+32. Alimenti et al., [Two pheromones from the Antarctic ciliate *Euplotes focardii*](https://pmc.ncbi.nlm.nih.gov/articles/PMC9229436), 2022
+33. OpenStax, [Characteristics of protists](https://openstax.org/books/biology-2e/pages/23-2-characteristics-of-protists), Biology 2e
