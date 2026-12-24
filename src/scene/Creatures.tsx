@@ -55,12 +55,13 @@ export function CellView({ cell }: { cell: Cell }) {
       group.current.scale.x *= 1 + wobble
       group.current.scale.y *= 1 - wobble
     }
+    // Anything about to strike shivers and warms in color.
+    if (cell.tell > 0.8) group.current.position.x += Math.sin(time * 70) * 0.06
+    material.uniforms.uTell.value = cell.tell
     if (cell.elite) {
-      if (cell.tell > 0.8) group.current.position.x += Math.sin(time * 70) * 0.06
       material.uniforms.uHaze.value = cell.fade
       if (cell.shut) group.current.scale.multiplyScalar(0.86)
       material.uniforms.uShut.value += (Number(cell.shut) - material.uniforms.uShut.value) * Math.min(1, delta * 8)
-      material.uniforms.uTell.value = cell.tell
     }
     material.uniforms.uVenom.value = time < cell.venomUntil ? 1 : 0
     material.uniforms.uShock.value = time < cell.stunUntil ? (getSettings().still ? 0.5 : 1) : 0

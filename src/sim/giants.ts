@@ -43,7 +43,7 @@ export function giantTrick(sim: Sim, cell: Cell, dt: number) {
     const turn = Math.floor(time * 0.15)
     const out = near && time * 0.15 - turn < 0.55 && cell.hurt < 0.1
     if (near && time * 0.15 - turn >= 0.55) dizzy((turn + 0.55) / 0.15, 2.8)
-    cell.fade += ((out ? 0.93 : 0) - cell.fade) * Math.min(1, dt * 2.6)
+    cell.fade += ((out ? 0.8 : 0) - cell.fade) * Math.min(1, dt * 2.6)
   } else if (layer === 2) {
     if (cell.trickAt < time && near) {
       cell.trickAt = time + 6.5

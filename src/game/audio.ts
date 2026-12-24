@@ -231,6 +231,8 @@ const SOUNDS = {
     sweep(note * 0.7, note, 0.13, 0.32)
     sweep(note * 2, note * 2, 0.08, 0.08)
   },
+  /** A hunter is about to lunge. */
+  warn: () => [0, 1].forEach((i) => sweep(330 - i * 40, 250 - i * 30, 0.13, 0.3, 'square', i * 0.15)),
   bite: () => {
     sweep(190, 60, 0.16, 0.4, 'sawtooth')
     splash(900, 0.1, 0.5)

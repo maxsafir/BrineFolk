@@ -325,8 +325,8 @@ const bubbleMaterial = () =>
 const MAX_POPS = 100
 const helper = new Object3D()
 const tint = new Color()
-const MARKS = { eat: 0, hit: 1, burst: 2, gene: 3, spark: 3, call: 4, bubble: 5 }
-const MARK_COLORS = { eat: '#ffe9a8', hit: '#ff6a4a', burst: '#ffb02e', gene: '#d9ee7c', spark: '#8ffbe0', call: '#fff3d6', bubble: '#eafff6' }
+const MARKS = { eat: 0, hit: 1, burst: 2, gene: 3, spark: 3, call: 4, bubble: 5, alert: 6 }
+const MARK_COLORS = { eat: '#ffe9a8', hit: '#ff6a4a', burst: '#ffb02e', gene: '#d9ee7c', spark: '#8ffbe0', call: '#fff3d6', bubble: '#eafff6', alert: '#ff5a3c' }
 
 /** Drawn marks where something was eaten, hit, burst or called: crumbs, stars, dashes and waves. */
 export function Pops() {
@@ -351,9 +351,10 @@ export function Pops() {
           else if (vFacts.x < 1.5) { float s = abs(fract(a * 9.0) - 0.5) * 2.0; d = max(r - mix(0.4, 0.92, s) * (0.5 + 0.5 * go), mix(0.0, 0.8, age) * (0.7 + 0.3 * s) - r); }
           else if (vFacts.x < 2.5) { float n = floor(a * 11.0); float s = (fract(a * 11.0) - 0.5) * r * 0.57; float far = 0.35 + 0.5 * go * (0.7 + 0.3 * sin(n * 5.0)); d = length(vec2(s, r - far)) - (0.07 + 0.05 * sin(n * 3.0)) * (1.0 - age); }
           else if (vFacts.x < 3.5) { float s = abs(fract(a * 14.0) - 0.5) * r * 0.45; d = max(s - 0.03 * (1.0 - age), abs(r - 0.35 - 0.5 * go) - 0.13 * (1.0 - age)); }
+          else if (vFacts.x > 5.5) { vec2 q = vP / (0.8 + 0.3 * sin(min(1.0, age * 5.0) * 2.2)); float w = 0.12 + 0.13 * clamp(q.y * 0.9 + 0.2, 0.0, 1.0); d = min(max(abs(q.x) - w, abs(q.y - 0.3) - 0.5), length(q + vec2(0.0, 0.62)) - 0.19); if (age > 0.85) discard; }
           else if (vFacts.x > 4.5) { float shine = length(vP - vec2(-0.28, 0.3)) - 0.13; d = min(abs(r - 0.62 - 0.2 * go) - 0.09 * (1.0 - age), shine + age * 0.2); }
           else { float w = min(abs(r - 0.92 * go), min(abs(r - 0.92 * go + 0.13), abs(r - 0.92 * go + 0.26))); d = max(w - 0.016 * (1.0 - age), abs(fract(a * 3.0) - 0.5) - 0.36); }
-          float ink = 0.03 * (1.0 - age * age);
+          float ink = vFacts.x > 5.5 ? 0.1 : 0.03 * (1.0 - age * age);
           if (d > ink || age >= 1.0) discard;
           gl_FragColor = vec4(d > 0.0 ? vec3(0.03, 0.012, 0.025) : vColor, 1.0);
           #include <colorspace_fragment>
@@ -365,7 +366,7 @@ export function Pops() {
     if (!mesh.current) return
     const sim = getSim()
     sim.pops.forEach((pop, i) => {
-      const age = Math.min(1, (sim.time - pop.at) * (pop.kind === 'eat' ? 2.4 : pop.kind === 'bubble' ? 1.1 : 1.7))
+      const age = Math.min(1, (sim.time - pop.at) * (pop.kind === 'eat' ? 2.4 : pop.kind === 'bubble' ? 1.1 : pop.kind === 'alert' ? 1.2 : 1.7))
       helper.position.set(pop.x, pop.y + (pop.kind === 'bubble' ? age * 0.45 : 0), pop.kind === 'bubble' ? -0.6 : 0.9)
       helper.scale.setScalar(pop.size * (pop.kind === 'eat' ? 0.75 : pop.kind === 'call' ? 1.2 : 1.35))
       helper.updateMatrix()

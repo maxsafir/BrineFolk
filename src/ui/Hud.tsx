@@ -4,7 +4,7 @@ import { designThumb, speciesThumb } from '../editor/thumbs'
 import { useNews, type News } from '../game/news'
 import { DEEDS, DEEDS_NEEDED, getGame, hasTrait, setGame, useGame, type Deed } from '../game/store'
 import { TREE, describe, isOpen, nodeById, priceOf } from '../game/tree'
-import { LAYERS, SPECIES, SPURTS, deedGoal, micronsAt, outgrownAt } from '../sim/layers'
+import { LAYERS, SPECIES, SPURTS, deedGoal, eliteOf, micronsAt, outgrownAt } from '../sim/layers'
 import { GIANTS } from '../sim/giants'
 import { CAMERA, getSim } from '../sim/sim'
 import { TIDES, guestColor, type TideKind } from '../sim/tides'
@@ -163,6 +163,7 @@ export function Hud() {
   const [fight, setFight] = useState(false)
   const [duet, setDuet] = useState(false)
   const bossBar = useRef<HTMLElement>(null)
+  const finder = useRef<HTMLDivElement>(null)
   const gloom = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -186,7 +187,22 @@ export function Hud() {
         element.style.opacity = at ? '0.9' : '0'
         if (at) element.style.transform = `rotate(${Math.atan2(player.y - at.y, at.x - player.x)}rad) translate(${reach})`
       }
-      const boss = getSim().cells.find((c) => c.elite && !c.dead && Math.hypot(c.x - player.x, c.y - player.y) < 9)
+      const giant = getSim().cells.find((c) => c.elite && !c.dead)
+      const boss = giant && Math.hypot(giant.x - player.x, giant.y - player.y) < 9 ? giant : null
+      if (finder.current) {
+        // A badge at the edge of the screen shows the way to the giant while it is out of sight.
+        const unit = innerHeight / VIEW
+        const x = giant ? (giant.x - player.x) * unit : 0
+        const y = giant ? (player.y - giant.y) * unit : 0
+        const room = { x: innerWidth / 2 - 190, y: innerHeight / 2 - 130 }
+        const past = Math.max(Math.abs(x) / room.x, Math.abs(y) / room.y)
+        const shown = !!giant && past > 1.12 && !player.dead
+        finder.current.style.opacity = shown ? '1' : '0'
+        if (shown) {
+          finder.current.style.transform = `translate(${x / past}px, ${y / past}px) scale(${Math.max(0.72, 1.1 - past * 0.1)})`
+          finder.current.style.setProperty('--turn', `${Math.atan2(y, x)}rad`)
+        }
+      }
       setFight(!!boss)
       if (boss && bossBar.current) bossBar.current.style.width = `${Math.max(0, boss.health / getSim().maxHealth(boss)) * 100}%`
       setDuet(!!getSim().calls.duet)
@@ -291,6 +307,10 @@ export function Hud() {
         <i key={i} className="pointer" ref={(element) => { pointers.current[i] = element }}><Icon name="play" /></i>
       ))}
 
+      <div className="finder" ref={finder} aria-hidden="true">
+        <i><Icon name="play" /></i>
+        <img src={speciesThumb(eliteOf(layer).index, eliteOf(layer).design)} alt="" />
+      </div>
       <i className="pointer guest" ref={visitor}><Icon name="trade" /></i>
       {statsOf(design).feel > 0 && [0, 1, 2].map((i) => (
         <i key={i} className="pointer alarm" ref={(element) => { alarms.current[i] = element }}><Icon name="play" /></i>

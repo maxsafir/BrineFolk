@@ -5,11 +5,11 @@ import { randomDesign, seeded, type Habit } from '../creature/random'
  * has its own colors, scenery, creatures and one rule that changes how you play.
  */
 export const LAYERS = [
-  { name: 'The Silt', hint: 'Warm vents cough up food', low: '#1a0f33', mid: '#7a2c3f', high: '#f0913a', accent: '#ffb02e', dark: 0.6, need: 320, wonder: 'vents', deed: { count: 12, label: 'Eat food from the vents' } },
-  { name: 'Glowbeds', hint: 'Touch a spark to scare hunters', low: '#0d0a35', mid: '#0c4a6b', high: '#17a08a', accent: '#7dffd0', dark: 0.72, need: 520, wonder: 'sparks', deed: { count: 6, label: 'Touch sparks' } },
-  { name: 'Rose Haze', hint: 'Ride the currents', low: '#3b1259', mid: '#d1446a', high: '#ffb37f', accent: '#ffe2b0', dark: 0.2, need: 680, wonder: 'currents', deed: { count: 45, label: 'Ride the currents' } },
-  { name: 'Greenlight', hint: 'Dash to shake off viruses', low: '#07364a', mid: '#2f8f4a', high: '#ecdf55', accent: '#f6ffb0', dark: 0.1, need: 820, wonder: 'viruses', deed: { count: 16, label: 'Shake off viruses' } },
-  { name: 'Skin of the Sea', hint: 'Sunbeams burn bare skin', low: '#1c2f86', mid: '#1f9cc4', high: '#8fe0cf', accent: '#fff3b0', dark: 0, need: 920, wonder: 'beams', deed: { count: 7, label: 'Cross the sunbeams' } },
+  { name: 'The Silt', hint: 'Warm vents cough up food', low: '#1a0f33', mid: '#7a2c3f', high: '#f0913a', accent: '#ffb02e', dark: 0.6, need: 350, wonder: 'vents', deed: { count: 12, label: 'Eat food from the vents' } },
+  { name: 'Glowbeds', hint: 'Touch a spark to scare hunters', low: '#0d0a35', mid: '#0c4a6b', high: '#17a08a', accent: '#7dffd0', dark: 0.72, need: 620, wonder: 'sparks', deed: { count: 6, label: 'Touch sparks' } },
+  { name: 'Rose Haze', hint: 'Ride the currents', low: '#3b1259', mid: '#d1446a', high: '#ffb37f', accent: '#ffe2b0', dark: 0.2, need: 800, wonder: 'currents', deed: { count: 45, label: 'Ride the currents' } },
+  { name: 'Greenlight', hint: 'Dash to shake off viruses', low: '#07364a', mid: '#2f8f4a', high: '#ecdf55', accent: '#f6ffb0', dark: 0.1, need: 950, wonder: 'viruses', deed: { count: 16, label: 'Shake off viruses' } },
+  { name: 'Skin of the Sea', hint: 'Sunbeams burn bare skin', low: '#1c2f86', mid: '#1f9cc4', high: '#8fe0cf', accent: '#fff3b0', dark: 0, need: 1080, wonder: 'beams', deed: { count: 7, label: 'Cross the sunbeams' } },
 ] as const
 
 /** Everything shrinks by this much around you when you rise a layer. */

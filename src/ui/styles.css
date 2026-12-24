@@ -3091,6 +3091,48 @@ button.gift:focus-visible h3 {
   }
 }
 
+/* The way to the giant */
+
+.finder {
+  position: absolute;
+  left: calc(50% - 36px);
+  top: calc(50% - 36px);
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  border: 3px solid var(--ink);
+  border-radius: var(--cut-a);
+  background: #f0a18c;
+  box-sizing: border-box;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.finder img {
+  width: 60px;
+  height: 60px;
+}
+
+.finder i {
+  position: absolute;
+  inset: -3px;
+  display: grid;
+  place-items: center;
+  rotate: var(--turn);
+}
+
+.finder i .icon path {
+  fill: #f0a18c;
+}
+
+.finder i .icon {
+  width: 46px;
+  height: 46px;
+  translate: 54px 0;
+  color: var(--ink);
+}
+
 /* The growth bar: your creature on its way through the layer */
 
 .growth {

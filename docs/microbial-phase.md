@@ -24,7 +24,8 @@ Each layer mixes at least two hues: one in the shadows and another in the light.
 
 These came from looking at why the game felt dull. On average only 1.4 other creatures were on screen, nothing showed that you were growing, and bites had no weight.
 
-- **Full water:** six or seven creatures and a dozen or more bites are in view at any time. At most two hunters start chasing you by themselves at once.
+- **Living water, not crowded:** about three creatures and a dozen bites are in view, few of them bigger than you. Bodies slide past each other instead of blocking the way, and peaceful creatures never hurt you by brushing past.
+- **Hunters that matter:** one comes after you at a time, a few times a minute. It closes in, shivers under a red mark, then lunges in a straight line. A hit takes about a third of your health or more. A miss leaves it dizzy, unable to bite and easier to hurt. After two misses, or once you are far enough away, it gives up. Sea events and giants can still bring more.
 - **Growth spurts:** a layer is climbed in three steps. At each step you burst bigger, the rest of the world shrinks, and hunters you have outgrown flee. You never fall back below a spurt you have had.
 - **The growth bar:** your own creature swims along it, gulps when you gulp and flinches when you are hit. It passes the shadows of the creatures you are about to outgrow, and ends at the layer's goals.
 - **Feasts:** eighteen quick bites in a row start six seconds of faster swimming, stronger bites, a wider mouth and double DNA from food.
@@ -47,7 +48,7 @@ Any key such as Space skips the opening and the ending.
 
 ## Two things to spend
 
-- **DNA** is earned by eating, studying new species, beating creatures and rising a layer. It is spent for good on the tree of life. Test bots earned roughly 700 to 1,150 DNA in one full climb, which took them 13 to 23 minutes. The whole tree costs almost 1,900, so nobody gets everything.
+- **DNA** is earned by eating, studying new species, beating creatures and rising a layer. It is spent for good on the tree of life. Test bots earned roughly 700 to 950 DNA in one full climb, which took them 10 to 25 minutes. The whole tree costs almost 1,900, so nobody gets everything.
 - **Energy** is what a body can keep running. Every part, gene, skin and inner body uses some while fitted, and repeats of the same part cost more each time. Refitting is free.
 
 ## Tree of life
@@ -92,7 +93,7 @@ Food that is being drawn in moves along with you, so it never swings past.
 
 ## Giants
 
-One giant rules each layer. Each has one trick and gives it away in time. After a trick it is dizzy for a moment: it cannot bite, and hits count for more than double.
+One giant rules each layer. It turns up once you are a fifth of the way through and never strays far. While it is out of sight, a badge with its picture shows the way. Each has one trick and gives it away in time. After a trick it is dizzy for a moment: it cannot bite, and hits count for more than double.
 
 | Giant | Trick | Sign |
 | --- | --- | --- |
@@ -202,6 +203,7 @@ The life story (L key) stacks every evolution, partner, giant and choice in the 
 - The giants, their tricks, the huge visitor, and all names and notes in the field book are made up.
 - Daughter cells that fight beside you, giants that carry genes, and rivals that answer your choices within minutes are game ideas.
 - Vents puff out the same green food you find elsewhere. Real vent microbes are not plants.
+- Hunters that take turns, warn you and lunge are made for play.
 - Growth spurts, feasts, loose DNA that drifts to you, and what hides inside cysts are game ideas. So is the way green swimmers flee together.
 - Jets, sea event timing, horns that work on every hunter, and how strongly each partner helps are game ideas. The cleaners, night lights and brewers borrow from guts, squid and bacteria, not from cells carrying partners like these.
 - The gifts, the descendant, the turning points and heirlooms are made up. Nobody can read a cell's future from how it lives.
