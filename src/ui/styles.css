@@ -2916,7 +2916,7 @@ button.gift:focus-visible h3 {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 1.25;
+  aspect-ratio: 1.5;
   object-fit: contain;
   rotate: -2deg;
 }

@@ -118,9 +118,8 @@ export function PasserView() {
   const { design } = giantsFor(layer)[2]
   const material = useMemo(() => {
     const m = creatureMaterial(design)
-    m.uniforms.uMood.value = 1
+    m.uniforms.uMood.value = 0.35
     m.uniforms.uSwim.value = 0.9
-    m.uniforms.uLook.value.set(0.9, -0.1, 0.4)
     return m
   }, [design])
   useEffect(() => () => material.dispose(), [material])
@@ -130,6 +129,8 @@ export function PasserView() {
     group.current.visible = !!passer
     if (!passer) return
     group.current.position.set(passer.x, passer.y, -5)
+    // Its eye finds you.
+    material.uniforms.uLook.value.set(0, -0.8, 2 * passer.dir)
     group.current.rotation.set(0, passer.dir > 0 ? 0 : Math.PI, Math.sin(getSim().time * 5) * 0.05)
     // Flattened, so that you always stay in front of it.
     group.current.scale.set(6.4, 6.4, 2)
