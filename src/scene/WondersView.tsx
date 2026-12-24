@@ -363,7 +363,7 @@ function MouthCurrent() {
     mesh.current.visible = mouths.length > 0 && !player.dead && !sim.rising && getGame().mode === 'play'
     if (!mesh.current.visible) return
     const place = sim.seen(player)
-    const busy = sim.held || sim.food.some((f) => mouths.some((m) => (f.kind === 'plant' ? m.plants : m.meat) && Math.hypot(f.x - place.x, f.y - place.y) < m.pull + player.scale)) ? 1 : 0
+    const busy = sim.held || sim.food.some((f) => f.kind !== 'dna' && mouths.some((m) => (f.kind === 'plant' ? m.plants : m.meat) && Math.hypot(f.x - place.x, f.y - place.y) < m.pull + player.scale)) ? 1 : 0
     flow.current.power += (busy - flow.current.power) * Math.min(1, delta * 6)
     flow.current.time += delta * (0.45 + 0.7 * flow.current.power)
     material.uniforms.uPower.value = flow.current.power

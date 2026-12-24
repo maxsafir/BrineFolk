@@ -94,9 +94,11 @@ export interface Tally {
   death: number
   /** Creatures won over by calling. */
   friend: number
+  /** Cysts cracked open. */
+  pod: number
 }
 
-export const emptyTally = (): Tally => ({ plant: 0, meat: 0, kill: 0, giant: 0, study: 0, dash: 0, kept: 0, eaten: 0, death: 0, friend: 0 })
+export const emptyTally = (): Tally => ({ plant: 0, meat: 0, kill: 0, giant: 0, study: 0, dash: 0, kept: 0, eaten: 0, death: 0, friend: 0, pod: 0 })
 
 const clamp = (value: number) => Math.max(-1, Math.min(1, value))
 

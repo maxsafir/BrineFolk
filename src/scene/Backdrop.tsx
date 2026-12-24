@@ -20,6 +20,7 @@ uniform vec3 uLow, uMid, uHigh, uAccent;
 uniform vec2 uMove;
 uniform float uTime, uAspect, uShow, uDot, uRush;
 uniform int uKind;
+uniform float uPulse;
 varying vec2 vUv;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -105,6 +106,11 @@ void main() {
   color *= 0.94 + 0.12 * fract(band * 0.5 + 0.25);
   color = mix(color, uLow, dots(clamp(0.62 - y, 0.0, 0.6)) * 0.4);
 
+  // Slanted shafts of light, hard-edged, swinging slowly. They swell when you grow or feast.
+  float slant = p.x * 1.6 + (vUv.y - 1.0) * (0.75 + 0.12 * sin(uTime * 0.13)) + uMove.x * 0.018;
+  float shaft = step(0.6, noise(vec2(slant * 3.2, uTime * 0.05))) * 0.6 + step(0.66, noise(vec2(slant * 5.5 + 7.0, uTime * 0.08))) * 0.4;
+  color = mix(color, mix(uHigh, uAccent, 0.35), shaft * smoothstep(0.1, 1.1, vUv.y) * (uKind == 4 ? 0.1 : 0.2 + 0.25 * uPulse));
+
   for (int i = 0; i < 3; i++) {
     float k = float(i);
     vec2 q = p * (4.6 - k * 1.15) + uMove * (0.05 + k * 0.05) + vec2(k * 3.7, k * 1.9 - uRush * (1.0 + k));
@@ -122,29 +128,65 @@ void main() {
   #include <colorspace_fragment>
 }`
 
+/** Used by the water and by the weeds in front, so they always agree. */
+const shared = {
+  uTime: water.uTime,
+  uDot: water.uDot,
+  uLow: { value: new Color() },
+  uMid: { value: new Color() },
+  uHigh: { value: new Color() },
+  uAccent: { value: new Color() },
+  uMove: { value: new Vector2() },
+  uAspect: { value: 1.6 },
+  uKind: { value: 0 },
+  uShow: { value: 1 },
+  uRush: { value: 0 },
+  uPulse: { value: 0 },
+}
+
+/** The same scenery once more, dark and close to the lens, only along the edges of the screen. */
+const nearShader = fragmentShader.slice(0, fragmentShader.indexOf('void main() {')) + /* glsl */ `
+void main() {
+  vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
+  vec2 q = p * 1.15 + uMove * 0.2 + vec2(5.3, -uRush * 5.0);
+  float edge = smoothstep(0.27, 0.5, abs(p.y) + 0.5 * smoothstep(0.3, 0.62, abs(p.x) / uAspect) - 0.12);
+  float weed = 0.0;
+  if (uKind < 4) {
+    vec3 s = scenery(q + (noise(q * 2.0 + uTime * 0.1) - 0.5) * 0.12, 50.0);
+    weed = s.x;
+  }
+  float a = weed * step(0.5, edge + (noise(q * 5.0) - 0.5) * 0.35) * uShow;
+  if (a < 0.02) discard;
+  gl_FragColor = vec4(mix(uLow, vec3(0.03, 0.015, 0.03), 0.35), a * 0.94);
+  #include <colorspace_fragment>
+}`
+
+/** Dark weeds that pass in front of everything, for depth. */
+export function Foreground() {
+  const material = useMemo(() => new ShaderMaterial({ vertexShader, fragmentShader: nearShader, transparent: true, depthWrite: false, depthTest: false, uniforms: shared }), [])
+  return (
+    <mesh material={material} frustumCulled={false} renderOrder={50}>
+      <planeGeometry args={[1, 1]} />
+    </mesh>
+  )
+}
+
 /** Water behind everything. Its colors drift toward the layer the player is in. */
 export function Backdrop() {
   const mesh = useRef<Mesh>(null)
   const material = useMemo(() => {
     const layer = LAYERS[getGame().layer]
+    shared.uLow.value.set(layer.low)
+    shared.uMid.value.set(layer.mid)
+    shared.uHigh.value.set(layer.high)
+    shared.uAccent.value.set(layer.accent)
+    shared.uKind.value = getGame().layer
     return new ShaderMaterial({
       vertexShader,
       fragmentShader,
       depthWrite: false,
       depthTest: false,
-      uniforms: {
-        uTime: water.uTime,
-        uDot: water.uDot,
-        uLow: { value: new Color(layer.low) },
-        uMid: { value: new Color(layer.mid) },
-        uHigh: { value: new Color(layer.high) },
-        uAccent: { value: new Color(layer.accent) },
-        uMove: { value: new Vector2() },
-        uAspect: { value: 1.6 },
-        uKind: { value: getGame().layer },
-        uShow: { value: 1 },
-        uRush: { value: 0 },
-      },
+      uniforms: shared,
     })
   }, [])
   const goal = useMemo(() => new Color(), [])
@@ -154,7 +196,7 @@ export function Backdrop() {
     const index = stage.layer ?? getGame().layer
     const layer = LAYERS[index]
     const ease = 1 - Math.exp(-1.6 * delta)
-    const u = material.uniforms
+    const u = shared
     water.uTime.value += delta
     water.uDot.value = Math.max(3, (gl.domElement.height / 720) * 4.6)
     u.uLow.value.lerp(goal.set(layer.low), ease)
@@ -168,6 +210,9 @@ export function Backdrop() {
     u.uRush.value += delta * (Math.sin(getSim().rising * Math.PI) * -3.2 + stage.rush)
     u.uMove.value.set(camera.position.x, camera.position.y)
     u.uAspect.value = viewport.aspect
+    const sim = getSim()
+    const cheer = getGame().mode === 'play' && (sim.feasting || sim.spurting) ? 1 : 0
+    u.uPulse.value += (cheer - u.uPulse.value) * (1 - Math.exp(-4 * delta))
     water.uSky.value.copy(u.uHigh.value)
     water.uDeep.value.copy(u.uLow.value)
     water.uFog.value.copy(u.uMid.value)

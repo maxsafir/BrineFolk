@@ -5,11 +5,11 @@ import { randomDesign, seeded, type Habit } from '../creature/random'
  * has its own colors, scenery, creatures and one rule that changes how you play.
  */
 export const LAYERS = [
-  { name: 'The Silt', hint: 'Warm vents cough up food', low: '#170d0c', mid: '#5c2f1d', high: '#d27a34', accent: '#ffb02e', dark: 0.6, need: 115, wonder: 'vents', deed: { count: 12, label: 'Eat food from the vents' } },
-  { name: 'Glowbeds', hint: 'Touch a spark to scare hunters', low: '#020d14', mid: '#07303c', high: '#0f6a68', accent: '#7dffd0', dark: 0.72, need: 180, wonder: 'sparks', deed: { count: 6, label: 'Touch sparks' } },
-  { name: 'Rose Haze', hint: 'Ride the currents', low: '#4a1530', mid: '#c4475a', high: '#f3a58c', accent: '#ffe2b0', dark: 0.2, need: 230, wonder: 'currents', deed: { count: 45, label: 'Ride the currents' } },
-  { name: 'Greenlight', hint: 'Dash to shake off viruses', low: '#0c2f22', mid: '#3f7d2f', high: '#d3d556', accent: '#f6ffb0', dark: 0.1, need: 275, wonder: 'viruses', deed: { count: 16, label: 'Shake off viruses' } },
-  { name: 'Skin of the Sea', hint: 'Sunbeams burn bare skin', low: '#0a3d66', mid: '#1f95b5', high: '#a8e6cf', accent: '#fff3b0', dark: 0, need: 290, wonder: 'beams', deed: { count: 7, label: 'Cross the sunbeams' } },
+  { name: 'The Silt', hint: 'Warm vents cough up food', low: '#1a0f33', mid: '#7a2c3f', high: '#f0913a', accent: '#ffb02e', dark: 0.6, need: 320, wonder: 'vents', deed: { count: 12, label: 'Eat food from the vents' } },
+  { name: 'Glowbeds', hint: 'Touch a spark to scare hunters', low: '#0d0a35', mid: '#0c4a6b', high: '#17a08a', accent: '#7dffd0', dark: 0.72, need: 520, wonder: 'sparks', deed: { count: 6, label: 'Touch sparks' } },
+  { name: 'Rose Haze', hint: 'Ride the currents', low: '#3b1259', mid: '#d1446a', high: '#ffb37f', accent: '#ffe2b0', dark: 0.2, need: 680, wonder: 'currents', deed: { count: 45, label: 'Ride the currents' } },
+  { name: 'Greenlight', hint: 'Dash to shake off viruses', low: '#07364a', mid: '#2f8f4a', high: '#ecdf55', accent: '#f6ffb0', dark: 0.1, need: 820, wonder: 'viruses', deed: { count: 16, label: 'Shake off viruses' } },
+  { name: 'Skin of the Sea', hint: 'Sunbeams burn bare skin', low: '#1c2f86', mid: '#1f9cc4', high: '#8fe0cf', accent: '#fff3b0', dark: 0, need: 920, wonder: 'beams', deed: { count: 7, label: 'Cross the sunbeams' } },
 ] as const
 
 /** Everything shrinks by this much around you when you rise a layer. */
@@ -48,9 +48,19 @@ export const SPECIES = Array.from({ length: 32 }, (_, i) => {
   return { index: i, name: NAMES[i], note: NOTES[i], habit, tier, design: randomDesign(seeded(i * 131 + 7), { habit, tier, richness: 0.45 + i * 0.017 }), size: 0.34 * 1.225 ** i }
 })
 
-/** Species you can meet in a layer, with their size next to yours. */
-export const speciesIn = (layer: number) =>
-  SPECIES.map((species) => ({ ...species, scale: species.size * RISE_SCALE ** layer })).filter(({ scale }) => scale > 0.3 && scale < 2.7)
+/** Every layer is climbed in three growth spurts. After each, everything around you is a third of a layer smaller. */
+export const SPURTS = 3
+export const spurtsDone = (layer: number, growth: number) => Math.min(SPURTS - 1, Math.floor((growth / LAYERS[layer].need) * SPURTS + 1e-6))
+
+/** Species you can meet in a layer, with their size next to yours. Part of a layer counts too: 1.33 is one spurt into the second. */
+export const speciesIn = (layer: number, smallest = 0.3) =>
+  SPECIES.map((species) => ({ ...species, scale: species.size * RISE_SCALE ** layer })).filter(({ scale }) => scale > smallest && scale < 2.7)
+
+/** Species you leave behind in size at each spurt of a layer: the first number is the spurt, from 1 to 3. */
+export const outgrownAt = (layer: number, spurt: number) => {
+  const [before, after] = [spurt - 1, spurt].map((s) => RISE_SCALE ** (layer + s / SPURTS))
+  return SPECIES.filter(({ size }) => size * before >= 1 && size * after < 1).map(({ index }) => index)
+}
 
 /** One giant per layer is worth hunting. It carries genes you do not have. */
 export const eliteOf = (layer: number) => {

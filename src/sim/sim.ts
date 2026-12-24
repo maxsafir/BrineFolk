@@ -7,8 +7,8 @@ import { announce } from '../game/news'
 import { boostsOf } from '../game/boosts'
 import { DEEDS, DEEDS_NEEDED, absorb, count, enterLayer, finish, getGame, has, hasTrait, mutate, pendingTurn, remark, setGame, type Deed } from '../game/store'
 import { HARDNESS, getSettings } from '../game/settings'
-import { pressure } from '../game/tree'
-import { LAYERS, RISE_SCALE, deedGoal, eliteOf, speciesIn } from './layers'
+import { TREE, isOpen, pressure } from '../game/tree'
+import { LAYERS, RISE_SCALE, SPURTS, deedGoal, eliteOf, outgrownAt, speciesIn, spurtsDone } from './layers'
 import { Calls } from './calls'
 import { giantTrick } from './giants'
 import { Tides } from './tides'
@@ -87,7 +87,7 @@ export interface Place {
 
 export interface Food {
   id: number
-  kind: 'plant' | 'meat'
+  kind: 'plant' | 'meat' | 'dna'
   x: number
   y: number
   vx: number
@@ -95,6 +95,10 @@ export interface Food {
   size: number
   /** Came out of a vent. */
   warm?: boolean
+  /** How many bites it is worth, or how much DNA it holds. */
+  value: number
+  /** A tiny green swimmer: the flock it belongs to, and where it is heading. */
+  swims?: { flock: number; heading: number }
   /** Falls slowly, like marine snow. */
   sinks?: boolean
   was?: Place
@@ -118,6 +122,19 @@ export interface Gene {
   unlocks: string
 }
 
+/** A sleeping cyst. Dash into it three times and it cracks open. */
+export interface Pod {
+  id: number
+  x: number
+  y: number
+  vx: number
+  vy: number
+  size: number
+  hits: number
+  hitAt: number
+  was?: Place
+}
+
 export interface Cloud {
   id: number
   x: number
@@ -132,18 +149,30 @@ export interface Pop {
   id: number
   x: number
   y: number
-  kind: 'eat' | 'hit' | 'burst' | 'gene' | 'spark' | 'call'
+  kind: 'eat' | 'hit' | 'burst' | 'gene' | 'spark' | 'call' | 'bubble'
   size: number
   at: number
 }
 
 const STEP = 1 / 60
 const CLOUD_SECONDS = 4.5
-const CELLS = 15
-const FOOD = 46
-const ROCKS = 7
-const NEAR = 12.5
-const FAR = 22
+// The water has to feel full: about five creatures and a dozen bites on screen at any time.
+const CELLS = 32
+const FOOD = 84
+const ROCKS = 5
+const PODS = 2
+/** New things turn up just past the edge of the screen, and leave when they are this far away. */
+const EDGE = { x: 9.4, y: 6.2 }
+const FAR = { x: 14.5, y: 10.4 }
+/** How far back the camera sits. */
+export const CAMERA = 10.6
+/** Anything this much smaller than you goes down in one gulp. */
+const GULP = 0.62
+/** Hunters that may chase the player at the same time. */
+const MOST_CHASERS = 2
+const SPURT_SECONDS = 1.5
+/** Bites in a row that start a feast, how long it lasts, and how long before the next. */
+const FEAST = { bites: 18, gap: 1.5, seconds: 6, rest: 8 }
 const RISE_SECONDS = 2.8
 const LIE_DOWN = { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }
 
@@ -158,6 +187,21 @@ export class Sim {
   genes: Gene[] = []
   pops: Pop[] = []
   clouds: Cloud[] = []
+  pods: Pod[] = []
+  /** Growth spurts done in this layer. */
+  stage = spurtsDone(getGame().layer, getGame().growth)
+  /** Counts up from 0 to 1 during a spurt. */
+  spurting = 0
+  /** Bites in a row, and until when the feast they start goes on. */
+  streak = 0
+  feastUntil = -99
+  private lastBite = -9
+  /** The world holds its breath for a moment when a big hit lands. */
+  private freeze = 0
+  /** A nudge for the camera, from 0 to 1. */
+  kick = 0
+  /** How much of a layer the current rise still has to cover. */
+  private riseShare = 1
   wonders = new Wonders()
   tides = new Tides()
   calls = new Calls()
@@ -197,7 +241,8 @@ export class Sim {
 
   private playerScale() {
     const { layer, growth } = getGame()
-    return 0.44 + 0.2 * Math.min(1, growth / LAYERS[layer].need)
+    const share = Math.max(0, Math.min(1, (growth / LAYERS[layer].need) * SPURTS - this.stage))
+    return 0.5 + 0.13 * share
   }
 
   spawn(design: Design, habit: Cell['habit'], scale: number, x: number, y: number, species = -1): Cell {
@@ -283,28 +328,40 @@ export class Sim {
     return Math.hypot(dx - Math.cos(cell.heading) * nearest, dy - Math.sin(cell.heading) * nearest) - hull.radius * cell.scale
   }
 
-  private place(initial: boolean) {
+  /** Layers climbed so far, spurts included. */
+  get depth() {
+    return getGame().layer + this.stage / SPURTS
+  }
+
+  get feasting() {
+    return this.time < this.feastUntil
+  }
+
+  private place(initial: boolean, size = 0) {
     const angle = Math.random() * Math.PI * 2
-    const distance = initial ? between(5, 19) : between(NEAR, 19)
-    return { x: this.player.x + Math.cos(angle) * distance * 1.15, y: this.player.y + Math.sin(angle) * distance * 0.8 }
+    const far = initial ? between(0.45, 1.3) : between(1.05, 1.32)
+    return { x: this.player.x + Math.cos(angle) * (EDGE.x * far + size), y: this.player.y + Math.sin(angle) * (EDGE.y * far + size) }
   }
 
   private fill(initial = false) {
-    const { layer } = getGame()
-    const kinds = speciesIn(layer)
+    const kinds = speciesIn(this.depth, 0.2)
     const others = this.cells.filter((c) => c.habit !== 'player' && c.habit !== 'ally').length
     if (others < CELLS) {
       const big = this.cells.filter((c) => c.habit === 'hunter' && c.scale > this.player.scale * 1.1).length
       const pool = big >= 3 ? kinds.filter((k) => k.habit === 'grazer' || k.scale * 0.5 < this.player.scale) : kinds
       const kind = pool[Math.floor(Math.random() * pool.length)]
-      const at = this.place(initial)
+      const at = this.place(initial, kind.scale)
       this.spawn(kind.design, kind.habit, kind.scale * 0.5 * between(0.88, 1.12), at.x, at.y, kind.index)
     }
     if (this.food.length < FOOD) {
       const at = this.place(initial)
-      const count = 3 + Math.floor(Math.random() * 5)
-      const kind = Math.random() < 0.72 ? 'plant' : 'meat'
-      for (let i = 0; i < count; i++) this.drop(kind, at.x + between(-1, 1), at.y + between(-1, 1), 0.3)
+      if (Math.random() < 0.3) this.flock(at.x, at.y)
+      else {
+        // A patch with one fat bite in the middle.
+        const count = 5 + Math.floor(Math.random() * 6)
+        const kind = Math.random() < 0.72 ? 'plant' : 'meat'
+        for (let i = 0; i < count; i++) this.drop(kind, at.x + between(-1, 1), at.y + between(-1, 1), 0.3, i ? 1 : 3)
+      }
     }
     if (this.rocks.length < ROCKS) {
       const at = this.place(initial)
@@ -312,6 +369,11 @@ export class Sim {
       if (this.rocks.every((r) => Math.hypot(r.x - at.x, r.y - at.y) > r.size + size + 2)) {
         this.addRock(at.x, at.y, size)
       }
+    }
+    if (!initial && this.pods.length < PODS && Math.random() < 0.004) {
+      const at = this.place(false)
+      this.pods.push({ id: this.ids++, ...at, vx: 0, vy: 0, size: between(0.42, 0.62), hits: 0, hitAt: -9 })
+      this.version++
     }
     if (!initial) this.special()
     if (initial && (this.cells.length <= CELLS || this.food.length < FOOD)) this.fill(true)
@@ -331,7 +393,7 @@ export class Sim {
     if (getGame().deeds.giant < 1 && this.time > this.giantAt && growth > LAYERS[layer].need * 0.3 && !this.cells.some((c) => c.elite)) {
       this.giantAt = this.time + 25
       const kind = eliteOf(layer)
-      const at = this.place(false)
+      const at = this.place(false, 1)
       const giant = this.spawn(kind.design, 'hunter', this.player.scale * 1.75, at.x, at.y, kind.index)
       giant.elite = true
       giant.health = this.maxHealth(giant)
@@ -344,16 +406,23 @@ export class Sim {
     }
   }
 
-  drop(kind: Food['kind'], x: number, y: number, push: number) {
+  /** Little green swimmers that keep together and dart away. */
+  private flock(x: number, y: number) {
+    const flock = this.ids++
+    const heading = Math.random() * 6.28
+    for (let i = 0; i < 8; i++) this.drop('plant', x + between(-0.9, 0.9), y + between(-0.7, 0.7), 0, 2).swims = { flock, heading }
+  }
+
+  drop(kind: Food['kind'], x: number, y: number, push: number, value = 1) {
     const angle = Math.random() * 6.28
-    const f: Food = { id: this.ids++, kind, x, y, vx: Math.cos(angle) * push, vy: Math.sin(angle) * push, size: between(0.8, 1.2) }
+    const f: Food = { id: this.ids++, kind, x, y, vx: Math.cos(angle) * push, vy: Math.sin(angle) * push, size: between(0.8, 1.2) * (kind === 'dna' ? 1 : value > 2 ? 1.75 : 1), value }
     this.food.push(f)
     return f
   }
 
   pop(kind: Pop['kind'], x: number, y: number, size = 1) {
     this.pops.push({ id: this.ids++, kind, x, y, size, at: this.time })
-    if (this.pops.length > 40) this.pops.shift()
+    if (this.pops.length > 90) this.pops.shift()
   }
 
   dash() {
@@ -363,6 +432,7 @@ export class Sim {
     this.dashReady = 0
     count('dash')
     play('dash')
+    this.kick = 1
     if (!player.stats.jet) return
     // The jet throws back whatever is close behind.
     const x = Math.cos(player.heading)
@@ -413,7 +483,9 @@ export class Sim {
 
   /** Moves the world on by real time, in small fixed steps. */
   advance(seconds: number) {
-    this.rest = Math.min(0.1, this.rest + seconds)
+    const held = Math.min(this.freeze, seconds)
+    this.freeze -= held
+    this.rest = Math.min(0.1, this.rest + seconds - held * 0.92)
     while (this.rest >= STEP) {
       this.rest -= STEP
       if (this.rest < STEP) this.remember()
@@ -433,6 +505,7 @@ export class Sim {
     this.food.forEach(keep)
     this.genes.forEach(keep)
     this.rocks.forEach(keep)
+    this.pods.forEach(keep)
     this.wonders.viruses.forEach(keep)
     if (guest) keep(guest)
     if (passer) keep(passer)
@@ -458,7 +531,10 @@ export class Sim {
     this.dashReady = Math.min(1, this.dashReady + (STEP / 1.5) * this.player.stats.dash * boostsOf(getGame()).dash)
     this.cloudReady = Math.min(1, this.cloudReady + STEP / 7)
     this.shake = Math.max(0, this.shake - STEP * 2.2)
+    this.kick = Math.max(0, this.kick - STEP * 3)
+    tension.joy = this.feasting ? 1 : this.time - this.lastBite < FEAST.gap ? Math.min(0.8, this.streak / FEAST.bites) : 0
     if (this.rising) this.rise()
+    if (this.spurting) this.spurt()
 
     for (const cell of this.cells) this.move(cell)
     this.world.step()
@@ -468,6 +544,9 @@ export class Sim {
       cell.y = at.y
     }
     this.feed()
+    this.gather()
+    this.crack()
+    this.trail()
     this.wonders.step(this, STEP)
     this.calls.step(this, STEP)
     this.tides.step(this, STEP)
@@ -515,7 +594,7 @@ export class Sim {
     if (Math.abs(facing) > 0.15) cell.up += (Math.sign(facing) - cell.up) * 0.12
 
     const stunned = this.time < cell.stunUntil || cell.shut || this.time < cell.windUntil
-    const zoom = isPlayer && this.time < this.zoomUntil ? 1.35 : 1
+    const zoom = (isPlayer && this.time < this.zoomUntil ? 1.35 : 1) * (isPlayer && this.feasting ? 1.3 : 1)
     const boosts = boostsOf(getGame())
     const pace = isPlayer ? (this.dashing > 0 ? 2.5 + 0.45 * Math.min(2, cell.stats.jet) : 1) * boosts.speed : cell.habit === 'ally' ? 1.15 : (this.time < cell.lungeUntil ? 2.5 : 0.62) * cell.quick
     // Floats help on the way up. Viruses hanging on slow you down.
@@ -689,6 +768,7 @@ export class Sim {
         const threat = other.stats.bite > 5 && other.habit !== 'ally' && size > cell.scale * 1.15 && other.habit !== 'grazer'
         // Kinds you have befriended leave you alone.
         if (other === this.player && getGame().friends.includes(cell.species)) continue
+        if (prey && other === this.player && this.cells.filter((c) => c.focus === other && c.mood === 'chase').length >= MOST_CHASERS) continue
         if ((prey || threat) && distance < nearest) {
           best = other
           nearest = distance
@@ -717,6 +797,17 @@ export class Sim {
       f.vx *= 0.985
       f.vy *= 0.985
       if (f.sinks) f.vy += (-1.1 - f.vy) * 0.05
+      if (f.swims) {
+        const dx = f.x - this.player.x
+        const dy = f.y - this.player.y
+        const away = Math.hypot(dx, dy)
+        const scared = away < 2 && !this.player.dead
+        // They tumble along together, and scatter from you.
+        const heading = scared ? Math.atan2(dy, dx) + Math.sin(f.id) * 0.7 : f.swims.heading + Math.sin(this.time * 0.6 + f.swims.flock) * 1.3 + Math.sin(this.time * 2 + f.id) * 0.5
+        const speed = scared ? 2.1 : 0.7
+        f.vx += (Math.cos(heading) * speed - f.vx) * 0.07
+        f.vy += (Math.sin(heading) * speed - f.vy) * 0.07
+      }
     }
     for (const cell of this.cells) {
       if (cell.dead) continue
@@ -724,11 +815,11 @@ export class Sim {
         const at = this.toWorld(cell, mouth.x, mouth.y)
         const reach = mouth.reach * cell.scale + 0.2
         this.food = this.food.filter((f) => {
-          if (f.kind === 'plant' ? !mouth.plants : !mouth.meat) return true
+          if (f.kind === 'dna' || (f.kind === 'plant' ? !mouth.plants : !mouth.meat)) return true
           const dx = at.x - f.x
           const dy = at.y - f.y
           const distance = Math.hypot(dx, dy)
-          const pull = Math.max(0.5, mouth.pull)
+          const pull = Math.max(this.feasting ? 1.5 : 0.6, mouth.pull)
           if (cell === this.player && distance < reach + pull && (!mouth.sips || this.ahead(cell, at, f))) {
             // Food is carried along with you and drawn in faster the closer it gets, so it cannot swing past.
             const near = 1 - distance / (reach + pull)
@@ -744,13 +835,128 @@ export class Sim {
           if (cell === this.player) {
             count(f.kind)
             if (f.warm) this.achieve('wonder')
-            this.nourish(f.kind === 'plant' ? boostsOf(getGame()).plants : 1, f.kind === 'meat' ? 0.2 : 0.13, f.x, f.y)
+            this.nourish((f.kind === 'plant' ? boostsOf(getGame()).plants : 1) * f.value, (f.kind === 'meat' ? 0.065 : 0.045) * f.value, f.x, f.y)
+            this.nibble()
           }
           else if (cell.habit === 'ally') this.nourish(0.5, 0.1, f.x, f.y)
           return false
         })
       }
     }
+  }
+
+  /** Bites close together build up to a feast: faster, hungrier and richer for a few seconds. */
+  private nibble(by = 1) {
+    if (this.feasting || this.rising) return
+    this.streak = this.time - this.lastBite < FEAST.gap ? this.streak + by : by
+    this.lastBite = this.time
+    if (this.streak < FEAST.bites || this.time < this.feastUntil + FEAST.rest) return
+    this.streak = 0
+    this.feastUntil = this.time + FEAST.seconds
+    this.kick = 1
+    this.pop('gene', this.player.x, this.player.y, 2.6)
+    play('feast')
+    announce('feast', '')
+  }
+
+  /** Loose DNA drifts to the player. */
+  private gather() {
+    const { player } = this
+    if (player.dead) return
+    this.food = this.food.filter((f) => {
+      if (f.kind !== 'dna') return true
+      const dx = player.x - f.x
+      const dy = player.y - f.y
+      const away = Math.hypot(dx, dy)
+      if (away < 5) {
+        f.vx += (dx / away) * 0.42
+        f.vy += (dy / away) * 0.42
+        f.vx *= 0.94
+        f.vy *= 0.94
+      }
+      if (away > 0.5) return true
+      if (getGame().mode === 'play') setGame({ dna: getGame().dna + f.value })
+      this.pop('spark', f.x, f.y, 0.6)
+      play('bit')
+      return false
+    })
+  }
+
+  private shower(x: number, y: number, dna: number, most = 7) {
+    const bits = Math.max(1, Math.min(most, Math.round(dna)))
+    for (let i = 0; i < bits; i++) this.drop('dna', x + between(-0.3, 0.3), y + between(-0.3, 0.3), 3.4, dna / bits)
+  }
+
+  /** Cysts bob about, and crack a little more with each dash that hits them. */
+  private crack() {
+    const { player } = this
+    this.pods = this.pods.filter((pod) => {
+      pod.x += pod.vx * STEP
+      pod.y += (pod.vy + Math.sin(this.time + pod.id) * 0.12) * STEP
+      pod.vx *= 0.95
+      pod.vy *= 0.95
+      const dx = pod.x - player.x
+      const dy = pod.y - player.y
+      const away = Math.hypot(dx, dy) || 1
+      if (player.dead || this.rising || away > pod.size + player.scale * 0.95) return true
+      const hit = this.dashing > 0 && this.time > pod.hitAt + 0.35
+      const push = hit ? 5 : 0.6
+      pod.vx += (dx / away) * push
+      pod.vy += (dy / away) * push
+      if (!hit) return true
+      pod.hits++
+      pod.hitAt = this.time
+      this.dashing = 0
+      this.jolt(0.07, 0.45)
+      this.pop('burst', pod.x, pod.y, pod.size * 1.4)
+      play('crack', pod.hits)
+      if (pod.hits < 3) return true
+      this.open(pod)
+      this.version++
+      return false
+    })
+  }
+
+  /** What was asleep inside: a gene, a meal, DNA, or somebody hungry. */
+  private open({ x, y }: Pod) {
+    const first = !getGame().tally.pod
+    count('pod')
+    play('open')
+    this.pop('gene', x, y, 2)
+    const waiting = TREE.filter((n) => isOpen(n, getGame().owned) && n.cost < 60 && !this.genes.some((g) => g.unlocks === n.id))
+    const luck = first ? 0 : Math.random()
+    if (luck < 0.3 && waiting.length) this.genes.push({ id: this.ids++, x, y, unlocks: waiting[Math.floor(Math.random() * waiting.length)].id })
+    else if (luck < 0.55) this.shower(x, y, 6 + getGame().layer)
+    else if (luck < 0.85) for (let i = 0; i < 16; i++) this.drop(i % 2 ? 'plant' : 'meat', x, y, 2.6, i % 5 ? 1 : 3)
+    else {
+      const kinds = speciesIn(this.depth).filter((k) => k.habit === 'hunter' && k.scale * 0.5 < this.player.scale * 1.05)
+      const kind = kinds[kinds.length - 1]
+      if (kind) {
+        const cell = this.spawn(kind.design, 'hunter', kind.scale * 0.5, x, y, kind.index)
+        cell.bornAt = this.time
+        cell.mood = 'chase'
+        cell.focus = this.player
+        cell.thinkAt = this.time + 5
+      }
+      this.shower(x, y, 3)
+    }
+    this.version++
+  }
+
+  /** Bubbles stream off anyone in a hurry. */
+  private trail() {
+    if (Math.floor(this.time * 7) === Math.floor((this.time - STEP) * 7)) return
+    for (const cell of this.cells) {
+      if (cell.dead || cell.speed < 2.4 || Math.random() < 0.35 || (cell !== this.player && cell.mood === 'wander')) continue
+      const at = this.toWorld(cell, -cell.design.body.length * between(0.4, 0.8), between(-0.5, 0.5))
+      this.pop('bubble', at.x, at.y, between(0.05, 0.13) * (cell === this.player && (this.dashing > 0 || this.feasting) ? 1.7 : 1))
+    }
+  }
+
+  private jolt(freeze: number, shake: number) {
+    if (getSettings().shake) this.freeze = Math.max(this.freeze, freeze)
+    this.shake = Math.max(this.shake, shake)
+    this.kick = Math.max(this.kick, 0.6)
   }
 
   /** Whether something lies in front of a mouth. */
@@ -797,7 +1003,7 @@ export class Sim {
     play('eat')
     if (this.rising || getGame().mode !== 'play') return
     if (hasTrait('rush')) this.zoomUntil = Math.max(this.zoomUntil, this.time + 0.6)
-    setGame({ dna: getGame().dna + dna * this.player.stats.thrift * boostsOf(getGame()).dna })
+    setGame({ dna: getGame().dna + dna * (this.feasting ? 2 : 1) * this.player.stats.thrift * boostsOf(getGame()).dna })
     this.grow(growth * (gut ? 1.15 : 1) * boostsOf(getGame()).growth)
   }
 
@@ -807,6 +1013,7 @@ export class Sim {
     const { need } = LAYERS[layer]
     const next = Math.min(need, growth + amount)
     setGame({ growth: next })
+    if (!this.spurting && spurtsDone(layer, next) > this.stage) this.startSpurt()
     // Mutations are random, but they come along as you grow.
     if (mutations < 2 + boostsOf(getGame()).mutations && next > need * [0.28, 0.6, 0.85][mutations]) {
       const id = mutate()
@@ -831,9 +1038,9 @@ export class Sim {
             const at = this.toWorld(a, mouth.x, mouth.y)
             const holding = a === this.player && mouth.sips
             if (!mouth.meat || this.gap(b, at.x, at.y) > mouth.reach * a.scale + (holding ? 0.14 : 0)) continue
-            const swallowed = b.scale < a.scale * 0.5 && b.habit !== 'player'
+            const swallowed = b.scale < a.scale * (a === this.player ? GULP : 0.5) && b.habit !== 'player'
             const ratio = Math.min(2, a.scale / b.scale)
-            const mine = a === this.player ? boostsOf(getGame()).bite * (hasTrait('rage') && a.health < this.maxHealth(a) * 0.35 ? 1.8 : 1) : 1
+            const mine = a === this.player ? boostsOf(getGame()).bite * (hasTrait('rage') && a.health < this.maxHealth(a) * 0.35 ? 1.8 : 1) * (this.feasting ? 1.5 : 1) : 1
             const dealt = swallowed ? 999 : mouth.bite * ratio * a.fierce * mine
             a.biteAt = this.time + 0.5
             a.health = Math.min(this.maxHealth(a), a.health + Math.min(dealt, 30) * mouth.leech)
@@ -879,7 +1086,7 @@ export class Sim {
     this.pop('hit', cell.x - (dx / d) * 0.3, cell.y - (dy / d) * 0.3)
     if (cell === this.player) {
       play('hurt')
-      this.shake = Math.max(this.shake, 0.7)
+      this.jolt(0.08, 0.7)
     } else if (!cell.elite && (cell.habit === 'grazer' || cell.scale < by.scale)) {
       cell.mood = 'flee'
       cell.focus = by
@@ -906,13 +1113,17 @@ export class Sim {
     for (let i = 0; i < chunks; i++) this.drop('meat', cell.x + between(-0.3, 0.3), cell.y + between(-0.3, 0.3), 1.6)
     if (cell === this.player) {
       this.respawn = 1.6
-      setGame({ growth: Math.floor(getGame().growth * (1 - HARDNESS[getSettings().hard].loss)) })
+      // You never lose a spurt you have already had.
+      const { growth, layer } = getGame()
+      setGame({ growth: Math.max((this.stage / SPURTS) * LAYERS[layer].need, Math.floor(growth * (1 - HARDNESS[getSettings().hard].loss))) })
+      this.streak = 0
       count('death')
       remark('death')
     } else if (ours) {
-      const worth = cell.elite ? 14 : Math.max(0.4, Math.min(4, (cell.scale / this.player.scale) * 2.2 - 0.4))
+      const worth = cell.elite ? 14 : Math.max(0.25, Math.min(3, (cell.scale / this.player.scale) * 1.6 - 0.4))
       const double = this.tides.is('hunt') && cell.habit === 'hunter' ? 2 : 1
-      setGame({ dna: getGame().dna + worth * double * boostsOf(getGame()).prize })
+      this.shower(cell.x, cell.y, worth * double * boostsOf(getGame()).prize, cell.elite ? 12 : 5)
+      if (by === this.player) this.nibble(3)
       count('kill')
       if (cell.elite) {
         count('giant')
@@ -920,7 +1131,7 @@ export class Sim {
         this.achieve('giant')
       }
       this.learn(cell.species)
-      this.shake = Math.max(this.shake, cell.elite ? 1 : 0.3)
+      this.jolt(cell.elite ? 0.3 : cell.scale > this.player.scale * GULP ? 0.09 : 0.03, cell.elite ? 1 : 0.3)
       this.grow(cell.elite ? 6 : 0)
       // Sometimes a beaten creature's genes can be soaked up. Giants always carry some.
       const carried = [...cell.design.parts.flatMap((p) => [p.type, ...p.genes]), ...cell.design.insides].filter(
@@ -957,10 +1168,39 @@ export class Sim {
 
   private startRise() {
     this.rising = 0.0001
+    this.spurting = 0
+    this.riseShare = 1 - this.stage / SPURTS
     play('rise')
     const { layer } = getGame()
     if (layer === LAYERS.length - 1) return
     enterLayer(layer + 1)
+    this.stage = 0
+  }
+
+  /** A sudden jump in size. Some that hunted you are now your prey. */
+  private startSpurt() {
+    this.stage = spurtsDone(getGame().layer, getGame().growth)
+    this.spurting = 0.0001
+    this.player.health = this.maxHealth(this.player)
+    this.player.bornAt = this.time
+    this.kick = 1
+    this.pop('gene', this.player.x, this.player.y, 4)
+    play('spurt')
+    announce('bigger', outgrownAt(getGame().layer, this.stage).join())
+  }
+
+  private spurt() {
+    this.shrink(RISE_SCALE ** (STEP / SPURT_SECONDS / SPURTS))
+    this.spurting += STEP / SPURT_SECONDS
+    if (this.spurting < 1) return
+    this.spurting = 0
+    for (const cell of this.cells) {
+      if (cell.habit !== 'hunter' || cell.elite || cell.scale > this.player.scale) continue
+      if (Math.hypot(cell.x - this.player.x, cell.y - this.player.y) > 6) continue
+      cell.mood = 'flee'
+      cell.focus = this.player
+      cell.thinkAt = this.time + 3
+    }
   }
 
   /** You grow, so everything around you seems to shrink. */
@@ -969,34 +1209,7 @@ export class Sim {
     this.rising += step
     const final = getGame().layer === LAYERS.length - 1 && getGame().growth >= LAYERS[LAYERS.length - 1].need
     if (!final) {
-      const f = RISE_SCALE ** step
-      const { x, y } = this.player
-      const pull = <T extends { x: number; y: number }>(thing: T) => {
-        thing.x = x + (thing.x - x) * f
-        thing.y = y + (thing.y - y) * f
-        return thing
-      }
-      for (const cell of this.cells) {
-        if (cell === this.player) continue
-        if (cell.habit === 'ally') {
-          pull(cell)
-          cell.body.setTranslation({ x: cell.x, y: cell.y, z: 0 }, true)
-          continue
-        }
-        cell.scale *= f
-        pull(cell)
-        cell.health *= f
-        cell.body.setTranslation({ x: cell.x, y: cell.y, z: 0 }, true)
-        this.fit(cell)
-      }
-      for (const rock of this.rocks) {
-        rock.size *= f
-        pull(rock)
-        rock.body.setTranslation({ x: rock.x, y: rock.y, z: 0 }, true)
-        rock.collider.setRadius(rock.size * 0.86)
-      }
-      this.food.forEach(pull)
-      this.genes.forEach(pull)
+      this.shrink(RISE_SCALE ** (step * this.riseShare))
     }
     if (this.rising >= 1) {
       this.rising = 0
@@ -1005,13 +1218,47 @@ export class Sim {
     }
   }
 
+  private shrink(f: number) {
+    const { x, y } = this.player
+    const pull = <T extends { x: number; y: number }>(thing: T) => {
+      thing.x = x + (thing.x - x) * f
+      thing.y = y + (thing.y - y) * f
+      return thing
+    }
+    for (const cell of this.cells) {
+      if (cell === this.player) continue
+      if (cell.habit === 'ally') {
+        pull(cell)
+        cell.body.setTranslation({ x: cell.x, y: cell.y, z: 0 }, true)
+        continue
+      }
+      cell.scale *= f
+      pull(cell)
+      cell.health *= f
+      cell.body.setTranslation({ x: cell.x, y: cell.y, z: 0 }, true)
+      this.fit(cell)
+    }
+    for (const rock of this.rocks) {
+      rock.size *= f
+      pull(rock)
+      rock.body.setTranslation({ x: rock.x, y: rock.y, z: 0 }, true)
+      rock.collider.setRadius(rock.size * 0.86)
+    }
+    this.food.forEach(pull)
+    this.genes.forEach(pull)
+    for (const pod of this.pods) {
+      pod.size *= f
+      pull(pod)
+    }
+  }
+
   private tidy() {
     tension.level = this.player.dead ? 0 : this.cells.reduce((most, c) => (c.focus === this.player && c.mood === 'chase' && !c.dead ? Math.max(most, c.elite ? 1 : 0.6) : most), this.tides.passer ? 1 : 0)
-    const far = (thing: { x: number; y: number }, limit = FAR) =>
-      Math.abs(thing.x - this.player.x) > limit * 1.15 || Math.abs(thing.y - this.player.y) > limit * 0.85
-    const before = this.cells.length + this.rocks.length
+    const far = (thing: { x: number; y: number }, more = 1) =>
+      Math.abs(thing.x - this.player.x) > FAR.x * more || Math.abs(thing.y - this.player.y) > FAR.y * more
+    const before = this.cells.length + this.rocks.length + this.pods.length
     this.cells = this.cells.filter((cell) => {
-      if (cell === this.player || (!cell.dead && !far(cell) && cell.scale > 0.075)) return true
+      if (cell === this.player || (!cell.dead && !far(cell, cell.elite || cell.habit === 'ally' ? 1.4 : 1) && cell.scale > 0.075)) return true
       this.world.removeRigidBody(cell.body)
       cell.dead = true
       return false
@@ -1022,9 +1269,10 @@ export class Sim {
       return false
     })
     this.food = this.food.filter((f) => !far(f))
-    this.genes = this.genes.filter((g) => !far(g, 30))
+    this.pods = this.pods.filter((p) => !far(p, 1.2) && p.size > 0.25)
+    this.genes = this.genes.filter((g) => !far(g, 1.6))
     this.pops = this.pops.filter((p) => this.time - p.at < 1)
-    if (this.cells.length + this.rocks.length !== before) this.version++
+    if (this.cells.length + this.rocks.length + this.pods.length !== before) this.version++
 
     if (this.respawn > 0) {
       this.respawn -= STEP

@@ -187,8 +187,8 @@ button {
 .climb li {
   position: relative;
   width: 16px;
-  height: 46px;
-  margin-left: 5px;
+  height: 30px;
+  margin-left: 4px;
   border-radius: var(--chip);
   overflow: hidden;
   background: var(--paper);
@@ -196,8 +196,8 @@ button {
 }
 
 .climb li.here {
-  width: 26px;
-  height: 116px;
+  width: 24px;
+  height: 40px;
   margin-left: 0;
   box-shadow: 0 0 0 2.5px var(--paper);
 }
@@ -396,7 +396,7 @@ button {
 
 .tip {
   position: absolute;
-  bottom: 34px;
+  bottom: 128px;
   width: 100%;
   margin: 0;
   text-align: center;
@@ -457,15 +457,11 @@ button {
 }
 
 .deeds {
-  position: absolute;
-  left: 62px;
-  top: 50%;
-  transform: translateY(-50%);
   margin: 0;
   padding: 0;
   list-style: none;
-  display: grid;
-  gap: 9px;
+  display: flex;
+  gap: 4px;
   pointer-events: auto;
 }
 
@@ -509,7 +505,8 @@ button {
 
 .deeds span {
   position: absolute;
-  left: 54px;
+  right: -4px;
+  bottom: 52px;
   padding: 6px 14px;
   border-radius: var(--chip);
   background: var(--ink);
@@ -522,7 +519,7 @@ button {
 }
 
 .deeds li:hover span,
-.deeds.waiting li:not(.reached) span {
+.deeds.waiting:not(:hover) li:not(.reached):not(li:not(.reached) ~ li) span {
   opacity: 1;
 }
 
@@ -3092,4 +3089,110 @@ button.gift:focus-visible h3 {
     margin-bottom: 20px;
     border: 0;
   }
+}
+
+/* The growth bar: your creature on its way through the layer */
+
+.growth {
+  position: absolute;
+  left: 50%;
+  bottom: 26px;
+  translate: -50% 0;
+  width: min(600px, 46vw);
+  display: flex;
+  align-items: center;
+  gap: 40px;
+}
+
+.growth .track {
+  position: relative;
+  flex: 1;
+  height: 24px;
+  border: 3px solid var(--ink);
+  border-radius: 13px 10px 14px 9px;
+  background: var(--paper);
+}
+
+.growth .track > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 9px 5px 6px 7px;
+  background: repeating-linear-gradient(115deg, #8fca3c 0 13px, #a6dc50 13px 26px);
+  transition: width 0.35s;
+}
+
+.growth[data-feast] .track > i {
+  background: repeating-linear-gradient(115deg, #ff8a2b 0 13px, var(--sun) 13px 26px);
+  background-size: 200% 100%;
+  animation: march 0.5s linear infinite;
+}
+
+@keyframes march {
+  to { background-position: 29px 0; }
+}
+
+.growth .stop {
+  position: absolute;
+  top: 50%;
+  width: 50px;
+  height: 50px;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  border: 3px solid var(--ink);
+  border-radius: var(--cut-a);
+  background: var(--paper);
+  box-sizing: border-box;
+}
+
+.growth .stop:nth-of-type(2n) {
+  border-radius: var(--cut-b);
+}
+
+/* Still bigger than you: only its shadow. */
+.growth .stop img {
+  width: 42px;
+  height: 42px;
+  filter: brightness(0) opacity(0.62);
+  transition: filter 0.6s;
+}
+
+.growth .stop.past {
+  background: #cfe08c;
+}
+
+.growth .stop.past img {
+  filter: none;
+}
+
+.growth .you {
+  position: absolute;
+  top: 50%;
+  width: 74px;
+  height: 74px;
+  pointer-events: none;
+  filter: drop-shadow(0 0 1.5px var(--paper)) drop-shadow(0 0 1.5px var(--paper)) drop-shadow(0 0 1px var(--paper));
+  transition: left 0.35s;
+}
+
+.news .bigger {
+  background: #cfe08c;
+}
+
+.news .feast {
+  background: var(--sun);
+  padding-left: 20px;
+}
+
+.news .feast .plus {
+  color: var(--ink);
+}
+
+@media (max-width: 860px) {
+  .ruler { bottom: 78px; }
+  .growth { left: 90px; translate: none; width: calc(100vw - 310px); gap: 32px; }
+  .growth .stop { width: 36px; height: 36px; }
+  .growth .stop img { width: 28px; height: 28px; }
+  .growth .you { width: 54px; height: 54px; }
+  .deeds li { width: 34px; height: 34px; }
 }

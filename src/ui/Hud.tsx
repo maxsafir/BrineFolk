@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { statsOf } from '../creature/stats'
-import { speciesThumb } from '../editor/thumbs'
+import { designThumb, speciesThumb } from '../editor/thumbs'
 import { useNews, type News } from '../game/news'
 import { DEEDS, DEEDS_NEEDED, getGame, hasTrait, setGame, useGame, type Deed } from '../game/store'
 import { TREE, describe, isOpen, nodeById, priceOf } from '../game/tree'
-import { LAYERS, SPECIES, deedGoal, micronsAt } from '../sim/layers'
+import { LAYERS, SPECIES, SPURTS, deedGoal, micronsAt, outgrownAt } from '../sim/layers'
 import { GIANTS } from '../sim/giants'
-import { getSim } from '../sim/sim'
+import { CAMERA, getSim } from '../sim/sim'
 import { TIDES, guestColor, type TideKind } from '../sim/tides'
 import { Icon, type IconName } from './icons'
 import { DEED_ICONS } from './Life'
@@ -17,7 +17,7 @@ const RING = 2 * Math.PI * 20
 /** A round number of micrometers for the scale bar in each layer. */
 const RULER = [10, 25, 50, 100, 250]
 /** How many world units fit between the top and bottom of the screen. */
-const VIEW = 2 * 13.5 * Math.tan((20 / 180) * Math.PI)
+const VIEW = 2 * CAMERA * Math.tan((20 / 180) * Math.PI)
 
 const NEWS: Record<News['kind'], [IconName, string]> = {
   mutation: ['dice', 'Mutation'],
@@ -27,6 +27,8 @@ const NEWS: Record<News['kind'], [IconName, string]> = {
   deed: ['check', 'Layer goal done'],
   friend: ['friend', 'New friend'],
   foe: ['bite', 'No longer a friend'],
+  bigger: ['bulk', 'You grew'],
+  feast: ['bite', 'Feast'],
 }
 
 /** Picture notes that slide in and leave again by themselves. */
@@ -38,6 +40,16 @@ function Notes() {
         const [icon, label] = NEWS[kind]
         const branch = nodeById(id)
         if (kind === 'deed') return <li key={key} className="deed"><span className="picture"><Icon name={DEED_ICONS[id]} /></span><span>{label}</span><b className="plus"><Icon name="dna" />{6 + getGame().layer * 2}</b></li>
+        if (kind === 'feast') return <li key={key} className="feast"><span><b>Feast!</b></span><b className="plus"><Icon name="dna" />x2</b></li>
+        if (kind === 'bigger') {
+          const now = id ? id.split(',').map(Number) : []
+          return (
+            <li key={key} className="bigger">
+              {now.map((i) => <img key={i} className="picture" src={speciesThumb(i, SPECIES[i].design)} alt="" />)}
+              <span><Icon name={icon} /> {label}<b>{now.length ? `Bigger than ${now.map((i) => SPECIES[i].name).join(' and ')}` : 'Bigger than before'}</b></span>
+            </li>
+          )
+        }
         return (
           <li key={key} className={kind}>
             {branch ? <BranchPicture id={id} /> : <img className="picture" src={speciesThumb(Number(id), SPECIES[Number(id)].design)} alt="" />}
@@ -82,6 +94,57 @@ function Deeds() {
         )
       })}
     </ul>
+  )
+}
+
+/**
+ * Growth in this layer, drawn as a trip: your own creature swims along the bar,
+ * past everyone it is about to outgrow, to the goals that open the way up.
+ */
+function Growth() {
+  const { layer, growth, design } = useGame()
+  const you = useRef<HTMLImageElement>(null)
+  const bar = useRef<HTMLDivElement>(null)
+  const { need } = LAYERS[layer]
+  const share = Math.min(1, growth / need)
+
+  useEffect(() => {
+    let frame = 0
+    const tick = () => {
+      const sim = getSim()
+      const { player, time } = sim
+      // It gulps, flinches and hurries together with the real one.
+      const gulp = Math.max(0, 1 - (time - player.gulpAt) / 0.3)
+      const grown = sim.spurting ? Math.sin(sim.spurting * Math.PI) * 0.7 : 0
+      const size = 1 + gulp * 0.2 + grown + (sim.feasting ? 0.25 : Math.min(1, sim.streak / 18) * 0.15)
+      const tilt = player.hurt > 0.1 ? Math.sin(time * 60) * 14 * player.hurt : Math.sin(time * (sim.feasting ? 18 : 3)) * (sim.feasting ? 9 : 4)
+      if (you.current) {
+        you.current.style.transform = `translate(-50%, -50%) scale(${size * (1 + gulp * 0.12)}, ${size}) rotate(${tilt}deg)`
+        you.current.style.opacity = player.dead ? '0.3' : '1'
+      }
+      bar.current?.toggleAttribute('data-feast', sim.feasting)
+      frame = requestAnimationFrame(tick)
+    }
+    tick()
+    return () => cancelAnimationFrame(frame)
+  }, [])
+
+  return (
+    <div className="growth" ref={bar}>
+      <div className="track" role="progressbar" aria-label="Growth in this layer" aria-valuenow={Math.round(share * 100)}>
+        <i style={{ width: `${share * 100}%` }} />
+        {Array.from({ length: SPURTS }, (_, i) => {
+          const at = (i + 1) / SPURTS
+          return (
+            <span key={i} className={share >= at ? 'stop past' : 'stop'} style={{ left: `${at * 100}%` }}>
+              {outgrownAt(layer, i + 1).slice(-1).map((id) => <img key={id} src={speciesThumb(id, SPECIES[id].design)} alt="" />)}
+            </span>
+          )
+        })}
+        <img className="you" ref={you} src={designThumb(design)} style={{ left: `${share * 100}%` }} alt="" />
+      </div>
+      <Deeds />
+    </div>
   )
 }
 
@@ -143,7 +206,7 @@ export function Hud() {
       if (hasTrait('scent')) {
         const { plants, meat } = player.stats.mouths.reduce((all, m) => ({ plants: all.plants || m.plants, meat: all.meat || m.meat }), { plants: false, meat: false })
         const far = getSim().food
-          .filter((f) => (f.kind === 'plant' ? plants : meat))
+          .filter((f) => f.kind !== 'dna' && (f.kind === 'plant' ? plants : meat))
           .map((f) => ({ x: f.x - player.x, y: f.y - player.y, d: Math.hypot(f.x - player.x, f.y - player.y) }))
           .filter(({ d }) => d > 3.5)
           .sort((a, b) => a.d - b.d)
@@ -185,7 +248,7 @@ export function Hud() {
             <span
               style={{
                 background: `linear-gradient(${water.high}, ${water.mid} 55%, ${water.low})`,
-                clipPath: `inset(${i < layer ? 0 : i > layer ? 100 : 100 - (growth / water.need) * 100}% 0 0 0)`,
+                clipPath: `inset(${i <= layer ? 0 : 100}% 0 0 0)`,
               }}
             />
           </li>
@@ -196,7 +259,7 @@ export function Hud() {
         <span className="dna" aria-label={`${Math.floor(dna)} DNA`}><Icon name="dna" /> {Math.floor(dna)}</span>
       </div>
 
-      <Deeds />
+      <Growth />
 
       {tide && (
         <div className="tide" key={tide} style={{ '--c': TIDES[tide].color } as CSSProperties} role="status">
@@ -233,7 +296,7 @@ export function Hud() {
         <i key={i} className="pointer alarm" ref={(element) => { alarms.current[i] = element }}><Icon name="play" /></i>
       ))}
 
-      <div className="ruler" style={{ width: `${((RULER[layer] / micronsAt(layer)) / VIEW) * 100}vh` }}>{RULER[layer]} µm</div>
+      <div className="ruler" style={{ width: `${((RULER[layer] / micronsAt(getSim().depth)) / VIEW) * 100}vh` }}>{RULER[layer]} µm</div>
 
       {statsOf(design).cloud && (
         <button className="round puff" ref={puff} onClick={(e) => { getSim().puff(); e.currentTarget.blur() }} aria-label="Poison cloud" title="Poison cloud (Q)">

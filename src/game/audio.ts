@@ -105,6 +105,49 @@ function voice(to: AudioNode, frequency: number, start: number, seconds: number,
   osc.stop(start + seconds + 0.05)
 }
 
+/** One soft tap of filtered noise. */
+function tap(start: number, frequency: number, seconds: number, volume: number) {
+  const { ctx, music } = desk!
+  hiss ??= (() => {
+    const buffer = ctx.createBuffer(1, ctx.sampleRate / 4, ctx.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+    return buffer
+  })()
+  const source = ctx.createBufferSource()
+  const filter = ctx.createBiquadFilter()
+  const gain = ctx.createGain()
+  source.buffer = hiss
+  filter.type = 'bandpass'
+  filter.frequency.value = frequency
+  gain.gain.setValueAtTime(volume, start)
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + seconds)
+  source.connect(filter).connect(gain).connect(music)
+  source.start(start)
+  source.stop(start + seconds)
+}
+let hiss: AudioBuffer | null = null
+
+/** Which half beats the bass plays, and which step of the chord. */
+const BASS = [0, null, null, 0, null, 2, null, 4]
+
+/** A small beat under the tune. It fills out as bites follow each other, and opens up in a feast. */
+function groove(at: number, beat: number, mood: (typeof MOODS)[number], chord: number) {
+  const { joy } = tension
+  const half = mood.beat / 2
+  for (const k of [0, 1]) {
+    const i = (beat % 4) * 2 + k
+    const step = BASS[i]
+    // The second half of each beat comes a little late, so it swings.
+    const when = at + k * half * 1.14
+    if (step !== null) voice(desk!.music, pitch(mood.root / 2, mood.scale, chord + step), when, 0.34, 0.24 + joy * 0.08, 'triangle', 0.012)
+    if (k || joy > 0.3) tap(when, 5200, 0.05, k ? 0.1 + joy * 0.1 : 0.06)
+    if (joy > 0.55) voice(desk!.music, pitch(mood.root * 4, mood.scale, chord + [0, 2, 4, 5, 4, 2, 5, 7][i]), when, 0.22, 0.035 + joy * 0.03, 'triangle')
+  }
+  if (joy > 0.15 && beat % 2 === 0) voice(desk!.music, 54, at, 0.2, 0.2 + joy * 0.28, 'sine', 0.006)
+  if (beat % 2 === 1) tap(at, 1500, 0.11, 0.09 + joy * 0.2)
+}
+
 /** Writes the tune a moment ahead: a slow chord, a soft pulse and a wandering melody. */
 function playMusic() {
   let next = desk!.ctx.currentTime + 0.1
@@ -124,6 +167,7 @@ function playMusic() {
         voice(music, beat % 2 ? 62 : 49, next, 0.26, 0.5 * tension.level, 'sine', 0.008)
         if (tension.level > 0.8 && beat % 2 === 0) voice(music, pitch(mood.root, mood.scale, chord) * 1.06, next + mood.beat / 2, 0.3, 0.09, 'sawtooth')
       }
+      if (getGame().mode === 'play') groove(next, beat, mood, chord)
       if (Math.random() < mood.busy) {
         step = Math.max(8, Math.min(18, step + Math.floor(Math.random() * 5) - 2))
         voice(music, pitch(mood.root, mood.scale, step), next, 0.9, beat % 4 === 0 ? 0.1 : 0.06, 'sine')
@@ -170,8 +214,8 @@ function splash(frequency: number, seconds: number, volume: number) {
   source.start()
 }
 
-/** How hunted the player is, from 0 to 1. The music leans in with a drum. */
-export const tension = { level: 0 }
+/** How hunted the player is, and how well they are eating, from 0 to 1. The music leans in with drums for both. */
+export const tension = { level: 0, joy: 0 }
 
 let streak = 0
 let lastBite = 0
@@ -230,6 +274,26 @@ const SOUNDS = {
     sweep(180, 390, 0.5, 0.24, 'sine', 0.12)
     splash(900, 0.3, 0.6)
   },
+  /** Loose DNA, soaked up. */
+  bit: () => {
+    const f = 1200 + Math.random() * 500
+    sweep(f, f * 1.5, 0.09, 0.1, 'triangle')
+  },
+  /** A cyst gives way a little more each time. */
+  crack: (n = 1) => {
+    splash(1500 + n * 500, 0.09, 0.9)
+    sweep(150 + n * 60, 60, 0.16, 0.4, 'square')
+  },
+  open: () => {
+    splash(2400, 0.4, 0.8)
+    ;[392, 494, 587, 784].forEach((f, i) => sweep(f, f * 1.02, 0.5, 0.18, 'triangle', 0.05 + i * 0.06))
+  },
+  spurt: () => {
+    splash(500, 0.9, 0.9)
+    sweep(70, 220, 0.7, 0.5, 'sawtooth')
+    ;[262, 392, 523, 784].forEach((f, i) => sweep(f, f * 1.01, 0.8, 0.2, 'triangle', 0.18 + i * 0.09))
+  },
+  feast: () => [330, 415, 494, 659, 831, 988].forEach((f, i) => sweep(f, f * 1.04, 0.28, 0.2, 'triangle', i * 0.05)),
   scan: () => [0, 1].forEach((i) => sweep(1050 + i * 520, 1060 + i * 520, 0.12, 0.17, 'sine', i * 0.1)),
   place: () => {
     sweep(300, 640, 0.09, 0.32, 'triangle')

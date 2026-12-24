@@ -80,11 +80,11 @@ function Giant({ design, index }: { design: Design; index: number }) {
   const group = useRef<Group>(null)
   const material = useMemo(() => {
     const m = creatureMaterial(design)
-    m.uniforms.uHaze.value = 0.46 + index * 0.08
+    m.uniforms.uHaze.value = 0.6 + index * 0.08
     return m
   }, [design, index])
   useEffect(() => () => material.dispose(), [material])
-  const z = -7 - index * 4
+  const z = -10 - index * 4
 
   useFrame(({ clock, camera }, delta) => {
     if (!group.current) return

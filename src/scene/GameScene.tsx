@@ -3,8 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { MathUtils, Vector3 } from 'three'
 import { getSettings } from '../game/settings'
 import { getGame, setGame, useGame } from '../game/store'
-import { getSim } from '../sim/sim'
-import { Food, GeneView, Pops, RockView, Specks } from './Bits'
+import { CAMERA, getSim } from '../sim/sim'
+import { Food, GeneView, PodView, Pops, RockView, Specks } from './Bits'
+import { Foreground } from './Backdrop'
 import { CellView, Giants, PasserView } from './Creatures'
 import { GuestView } from './Partners'
 import { Wordmark } from './Wordmark'
@@ -32,7 +33,7 @@ export function GameScene() {
       if (getGame().mode === 'play') sim.divide(old)
     }
     camera.rotation.set(0, 0, 0)
-    camera.position.set(sim.player.x, sim.player.y, 13.5)
+    camera.position.set(sim.player.x, sim.player.y, CAMERA)
 
     const canvas = gl.domElement
     const move = (e: PointerEvent) => {
@@ -138,7 +139,8 @@ export function GameScene() {
     const jolt = getSettings().shake ? sim.shake ** 2 * 0.22 : 0
     camera.position.x += Math.sin(sim.time * 71) * jolt
     camera.position.y += Math.cos(sim.time * 83) * jolt
-    const back = 13.5 - Math.sin(sim.rising * Math.PI) * 4.5
+    // It leans in on impacts, and swells with each spurt.
+    const back = CAMERA - Math.sin(sim.rising * Math.PI) * 3.6 - Math.sin(sim.spurting * Math.PI) * 2.4 - (getSettings().shake ? sim.kick * 0.7 : 0) + (mode === 'title' ? 2.3 : 0)
     camera.position.z += (back - camera.position.z) * ease
     // Runs before everything that draws, so that the camera and the creatures always show the same moment.
   }, -1)
@@ -152,10 +154,12 @@ export function GameScene() {
       <Food />
       <PasserView />
       {sim.cells.map((cell) => <CellView key={cell.id} cell={cell} />)}
+      {sim.pods.map((pod) => <PodView key={pod.id} pod={pod} />)}
       {sim.genes.map((gene) => <GeneView key={gene.id} gene={gene} />)}
       <WondersView />
       <GuestView />
       <Pops />
+      {mode !== 'title' && <Foreground />}
       {mode === 'title' && <Wordmark />}
     </>
   )

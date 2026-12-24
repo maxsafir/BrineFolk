@@ -71,7 +71,7 @@ export class Wonders {
     this.puffAt = sim.time + 0.22
     for (const rock of sim.rocks) {
       const power = this.ventPower(rock.id, sim.time)
-      if (power < 0.35 || sim.food.length > 110) continue
+      if (power < 0.35 || sim.food.length > 140) continue
       const f = sim.drop(Math.random() < 0.8 ? 'plant' : 'meat', rock.x + (Math.random() - 0.5) * 0.5, rock.y + rock.size * 1.35, 0.5)
       f.vy = 2.6 + Math.random() * 1.6
       f.warm = true

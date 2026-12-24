@@ -62,7 +62,7 @@ export class Tides {
     this.last = kind
     play('tide')
     if (kind === 'hunt') {
-      const hunters = speciesIn(getGame().layer).filter((k) => k.habit === 'hunter' && k.scale * 0.5 > sim.player.scale * 0.6 && k.scale * 0.5 < sim.player.scale * 1.5)
+      const hunters = speciesIn(sim.depth).filter((k) => k.habit === 'hunter' && k.scale * 0.5 > sim.player.scale * 0.6 && k.scale * 0.5 < sim.player.scale * 1.5)
       for (let i = 0; i < 3 && hunters.length; i++) {
         const kind = hunters[i % hunters.length]
         const angle = Math.random() * 6.283
@@ -152,7 +152,7 @@ export class Tides {
   }
 
   private feedTide(sim: Sim) {
-    if (!this.now || sim.time < this.dropAt || sim.food.length > 100) return
+    if (!this.now || sim.time < this.dropAt || sim.food.length > 140) return
     const { player } = sim
     if (this.now.kind === 'bloom') {
       this.dropAt = sim.time + 0.24

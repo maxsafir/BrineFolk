@@ -18,6 +18,23 @@ Broad ideas we learned from:
 
 Everything should look made by hand. Shapes are cut paper with uneven edges, creatures have ink outlines, flat colors and pen-dot shadows, and each layer has its own scenery and palette. Avoid glass panels, soft glows, gradients on panels and rows of equal cards. The lettering is [Londrina Solid](https://github.com/marcelommp/Londrina-Typeface) by the Londrina Solid Authors, under the Open Font License.
 
+Each layer mixes at least two hues: one in the shadows and another in the light. Dark weeds pass close to the lens along the edges of the screen, and slanted shafts of light swing behind everything.
+
+## What keeps it lively
+
+These came from looking at why the game felt dull. On average only 1.4 other creatures were on screen, nothing showed that you were growing, and bites had no weight.
+
+- **Full water:** six or seven creatures and a dozen or more bites are in view at any time. At most two hunters start chasing you by themselves at once.
+- **Growth spurts:** a layer is climbed in three steps. At each step you burst bigger, the rest of the world shrinks, and hunters you have outgrown flee. You never fall back below a spurt you have had.
+- **The growth bar:** your own creature swims along it, gulps when you gulp and flinches when you are hit. It passes the shadows of the creatures you are about to outgrow, and ends at the layer's goals.
+- **Feasts:** eighteen quick bites in a row start six seconds of faster swimming, stronger bites, a wider mouth and double DNA from food.
+- **Swimmers:** small green cells travel in groups and scatter from you. Each is worth two bites.
+- **Cysts:** dash into one three times and it cracks. Inside is a gene, a pile of food, DNA, or somebody hungry.
+- **Weight:** the water holds still for a blink on hard hits, and the camera leans in. Turning off shaking in the settings turns both off.
+- **Music:** a small beat fills out as you eat and opens up in a feast. A drum still warns of hunters.
+
+Learned from: [Soren Johnson on Spore's cell stage](https://www.designer-notes.com/spore-my-view-of-the-elephant/), [an early hands-on with it](https://gamespot.com/articles/spore-exclusive-hands-on-from-cell-to-civilization/1100-6195809/), [players on purpose in a microbe game](https://community.revolutionarygamesstudio.com/t/there-is-a-lack-of-purpose-in-the-game/7827), [a survey of game feel](https://arxiv.org/pdf/2011.09201) and [a look at small, frequent rewards](https://jboger.substack.com/p/the-secret-sauce-of-vampire-survivors).
+
 ## Start, pause and end
 
 - **Main menu:** continue, start a new kind, see fossils, change settings.
@@ -30,7 +47,7 @@ Any key such as Space skips the opening and the ending.
 
 ## Two things to spend
 
-- **DNA** is earned by eating, studying new species, beating creatures and rising a layer. It is spent for good on the tree of life. Test bots earned roughly 650 to 850 DNA in one full climb. The whole tree costs almost 1,900, so nobody gets everything.
+- **DNA** is earned by eating, studying new species, beating creatures and rising a layer. It is spent for good on the tree of life. Test bots earned roughly 700 to 1,150 DNA in one full climb, which took them 13 to 23 minutes. The whole tree costs almost 1,900, so nobody gets everything.
 - **Energy** is what a body can keep running. Every part, gene, skin and inner body uses some while fitted, and repeats of the same part cost more each time. Refitting is free.
 
 ## Tree of life
@@ -139,7 +156,7 @@ The life story (L key) stacks every evolution, partner, giant and choice in the 
 | --- | --- |
 | Water's drag swamps inertia at this scale. A bacterium that stops pushing coasts only about 0.1 ångström. [1] | Cells stop almost at once. |
 | *E. coli* tails cost about 2 to 8% of its protein, and extra tails stop adding speed after about five. [3] | Tails use energy, and each one adds less speed than the last. |
-| Prey size is a basic limit on what a protist can eat. [2] | Anything less than half your size is swallowed whole. |
+| Prey size is a basic limit on what a protist can eat. [2] | Anything well below your size, up to about 60% of it, is swallowed whole. |
 | Bacteria pick up useful genes from other species, such as one for catching light. [4] | Beaten creatures can drop a gene you do not have yet. |
 | A light-catching gene helped starving *Vibrio* survive. [4] | Sun catchers heal you, more so near the surface. |
 | Some single cells, the warnowiids, have an eye-like organ with a cornea-like layer built from mitochondria. [5] | Single cells here can have eyes. |
@@ -169,7 +186,8 @@ The life story (L key) stacks every evolution, partner, giant and choice in the 
 | Dead bits sink from the surface for weeks and feed the deep. [28] | Marine snow is a food event. |
 | Living with a predator pushed a single-celled alga to form many-celled groups within 50 weeks. [29] | How you live shapes your descendant. |
 | A molecule from bacteria makes the closest living relatives of animals form colonies. [30] | Partners push you toward living together. |
-| Resting algae from Baltic mud grew again after almost 7,000 years. [31] | The game opens with a sleeping cell waking on the sea floor. |
+| Resting algae from Baltic mud grew again after almost 7,000 years. [31] | The game opens with a sleeping cell waking on the sea floor, and sleeping cysts drift through the water. |
+| The green alga *Chlamydomonas* swims a breaststroke with two whips and has an orange eyespot. [35] | Green swimmers row with two whips and carry a red-orange spot. |
 | Some ciliates release proteins into the water that steer growth and mating. [32] | Creatures can answer each other's calls. |
 | Many single-celled creatures reproduce by dividing in two. [33] | Your cell splits when it changes. |
 
@@ -184,6 +202,7 @@ The life story (L key) stacks every evolution, partner, giant and choice in the 
 - The giants, their tricks, the huge visitor, and all names and notes in the field book are made up.
 - Daughter cells that fight beside you, giants that carry genes, and rivals that answer your choices within minutes are game ideas.
 - Vents puff out the same green food you find elsewhere. Real vent microbes are not plants.
+- Growth spurts, feasts, loose DNA that drifts to you, and what hides inside cysts are game ideas. So is the way green swimmers flee together.
 - Jets, sea event timing, horns that work on every hunter, and how strongly each partner helps are game ideas. The cleaners, night lights and brewers borrow from guts, squid and bacteria, not from cells carrying partners like these.
 - The gifts, the descendant, the turning points and heirlooms are made up. Nobody can read a cell's future from how it lives.
 - You can redesign the body at any time. Real lineages cannot.
@@ -225,3 +244,4 @@ The life story (L key) stacks every evolution, partner, giant and choice in the 
 32. Alimenti et al., [Two pheromones from the Antarctic ciliate *Euplotes focardii*](https://pmc.ncbi.nlm.nih.gov/articles/PMC9229436), 2022
 33. OpenStax, [Characteristics of protists](https://openstax.org/books/biology-2e/pages/23-2-characteristics-of-protists), Biology 2e
 34. Rudzinska, [The fine structure and function of the tentacle in *Tokophrya infusionum*](https://rupress.org/jcb/article/25/3/459/16602/THE-FINE-STRUCTURE-AND-FUNCTION-OF-THE-TENTACLE-IN), 1965
+35. Leptos et al., [Phototaxis of *Chlamydomonas*](https://pmc.ncbi.nlm.nih.gov/articles/PMC7616094), 2023
