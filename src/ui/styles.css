@@ -3129,7 +3129,9 @@ button.gift:focus-visible h3 {
 .finder i .icon {
   width: 46px;
   height: 46px;
-  translate: 54px 0;
+  translate: 58px 0;
+  /* Long and narrow, so it is clear which corner is the tip. */
+  scale: 1.15 0.62;
   color: var(--ink);
 }
 
