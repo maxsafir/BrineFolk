@@ -6,11 +6,12 @@ export const PART_TYPES = [
   'whip', 'fuzz', 'frill', 'gasbag',
   'spike', 'plate', 'dart', 'cloud',
   'eye', 'lantern', 'sunpatch', 'lasso',
+  'horn', 'sucker', 'jet', 'feeler',
 ] as const
 export type PartType = (typeof PART_TYPES)[number]
 
 /** Genes plug into parts. Each one changes what the part does and how it looks. */
-export const GENE_TYPES = ['boost', 'crust', 'surge', 'leech', 'slick', 'venom', 'shock'] as const
+export const GENE_TYPES = ['boost', 'crust', 'surge', 'leech', 'slick', 'venom', 'shock', 'regrow', 'lean'] as const
 export type GeneType = (typeof GENE_TYPES)[number]
 export const GENE_SLOTS = 2
 
@@ -18,7 +19,7 @@ export const GENE_SLOTS = 2
 export const ORGANELLES = ['power', 'store', 'stone', 'core', 'green'] as const
 export type Organelle = (typeof ORGANELLES)[number]
 
-export const SKINS = ['jelly', 'hide', 'slime', 'glass'] as const
+export const SKINS = ['jelly', 'hide', 'slime', 'glass', 'chalk', 'velvet'] as const
 
 export interface Part {
   id: number
@@ -30,6 +31,8 @@ export interface Part {
   /** Place around the body: 0 is the top, a quarter turn faces the viewer. */
   a: number
   size: number
+  /** Stretched out (over 1) or squat (under 1). Missing means 1. */
+  long?: number
   spin: number
   genes: (GeneType | null)[]
   /** A color of its own, instead of the shared part color. */
@@ -78,6 +81,7 @@ export const LIMITS = {
   curve: [-0.8, 0.8],
   flat: [0.45, 1.5],
   size: [0.5, 2],
+  long: [0.6, 1.8],
   parts: 24,
 } as const
 

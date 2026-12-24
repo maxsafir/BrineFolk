@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { statsOf } from '../creature/stats'
 import { speciesThumb } from '../editor/thumbs'
 import { useNews, type News } from '../game/news'
-import { hasTrait, setGame, useGame } from '../game/store'
+import { DEEDS, DEEDS_NEEDED, getGame, hasTrait, setGame, useGame, type Deed } from '../game/store'
 import { TREE, describe, isOpen, nodeById, priceOf } from '../game/tree'
-import { LAYERS, SPECIES, micronsAt } from '../sim/layers'
+import { LAYERS, SPECIES, deedGoal, micronsAt } from '../sim/layers'
 import { getSim } from '../sim/sim'
+import { TIDES, guestColor, type TideKind } from '../sim/tides'
 import { Icon, type IconName } from './icons'
+import { DEED_ICONS } from './Life'
 import { BranchPicture } from './Picture'
 import { SoundButton } from './SoundButton'
 
@@ -21,6 +23,7 @@ const NEWS: Record<News['kind'], [IconName, string]> = {
   gene: ['dna', 'Gene absorbed'],
   species: ['log', 'Studied'],
   giant: ['rival', 'Giant nearby'],
+  deed: ['check', 'Layer goal done'],
 }
 
 /** Picture notes that slide in and leave again by themselves. */
@@ -31,11 +34,46 @@ function Notes() {
       {news.map(({ key, kind, id }) => {
         const [icon, label] = NEWS[kind]
         const branch = nodeById(id)
+        if (kind === 'deed') return <li key={key} className="deed"><span className="picture"><Icon name={DEED_ICONS[id]} /></span><span>{label}</span><b className="plus"><Icon name="dna" />{6 + getGame().layer * 2}</b></li>
         return (
           <li key={key} className={kind}>
             {branch ? <BranchPicture id={id} /> : <img className="picture" src={speciesThumb(Number(id), SPECIES[Number(id)].design)} alt="" />}
             <span><Icon name={icon} /> {label}{branch && <b>{describe(branch.gives).name}</b>}</span>
             {kind === 'species' && <b className="plus"><Icon name="dna" />3</b>}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+const DEED_RING = 2 * Math.PI * 21
+const WONDER_ICONS: IconName[] = ['vent', 'spark', 'current', 'memory', 'beam']
+const TIDE_ICONS: Record<TideKind, IconName> = { bloom: 'plant', snow: 'snow', hunt: 'rival', calm: 'current' }
+
+/** The three goals of this layer. Two of them, and a full meter, open the way up. */
+function Deeds() {
+  const { deeds, layer, growth } = useGame()
+  const labels: Record<Deed, string> = {
+    study: `Stay close to ${deedGoal(layer, 'study')} new species to study them`,
+    giant: 'Beat the giant',
+    wonder: LAYERS[layer].deed.label,
+  }
+  const done = DEEDS.filter((deed) => deeds[deed] >= deedGoal(layer, deed)).length
+  const waiting = growth >= LAYERS[layer].need && done < DEEDS_NEEDED
+  return (
+    <ul className={waiting ? 'deeds waiting' : 'deeds'} aria-label={`${done} of ${DEEDS_NEEDED} goals done`}>
+      {DEEDS.map((deed) => {
+        const goal = deedGoal(layer, deed)
+        const share = Math.min(1, deeds[deed] / goal)
+        return (
+          <li key={deed} className={share >= 1 ? 'reached' : ''} aria-label={`${labels[deed]}: ${Math.floor(deeds[deed])} of ${goal}`}>
+            <svg viewBox="0 0 48 48" aria-hidden="true">
+              <circle cx="24" cy="24" r="21" />
+              <circle cx="24" cy="24" r="21" strokeDasharray={DEED_RING} strokeDashoffset={DEED_RING * (1 - share)} />
+            </svg>
+            <Icon name={share >= 1 ? 'check' : deed === 'wonder' ? WONDER_ICONS[layer] : DEED_ICONS[deed]} />
+            <span>{labels[deed]}</span>
           </li>
         )
       })}
@@ -50,6 +88,10 @@ export function Hud() {
   const dark = useRef<HTMLDivElement>(null)
   const puff = useRef<HTMLButtonElement>(null)
   const pointers = useRef<(HTMLElement | null)[]>([])
+  const alarms = useRef<(HTMLElement | null)[]>([])
+  const visitor = useRef<HTMLElement>(null)
+  const tideBar = useRef<HTMLElement>(null)
+  const [tide, setTide] = useState<TideKind | null>(null)
   const [moved, setMoved] = useState(false)
 
   useEffect(() => {
@@ -65,6 +107,25 @@ export function Hud() {
       dark.current?.style.setProperty('background', `radial-gradient(circle at center, transparent ${reach}vh, ${LAYERS[layer].low} ${reach * 2.3}vh)`)
       dark.current?.style.setProperty('opacity', String(LAYERS[layer].dark))
       puff.current?.style.setProperty('--full', `${getSim().cloudReady * 100}%`)
+      const { tides, time } = getSim()
+      setTide(tides.now?.kind ?? null)
+      if (tides.now && tideBar.current) tideBar.current.style.width = `${Math.max(0, (tides.now.until - time) / TIDES[tides.now.kind].seconds) * 100}%`
+      const aim = (element: HTMLElement | null, at: { x: number; y: number } | null | undefined, reach: string) => {
+        if (!element) return
+        element.style.opacity = at ? '0.9' : '0'
+        if (at) element.style.transform = `rotate(${Math.atan2(player.y - at.y, at.x - player.x)}rad) translate(${reach})`
+      }
+      const { guest } = tides
+      const guestAway = guest ? Math.hypot(guest.x - player.x, guest.y - player.y) : 99
+      aim(visitor.current, guest && guestAway > 3 && guestAway < 15 ? guest : null, '25vh')
+      if (guest && visitor.current) visitor.current.style.color = guestColor(guest.kind)
+      const { feel } = player.stats
+      const near = feel ? getSim().cells
+        .filter((c) => c.habit === 'hunter' && !c.dead && c.scale > player.scale * 0.8)
+        .map((c) => ({ x: c.x, y: c.y, d: Math.hypot(c.x - player.x, c.y - player.y) }))
+        .filter(({ d }) => d > 2.6 && d < 5 + feel)
+        .sort((a, b) => a.d - b.d) : []
+      alarms.current.forEach((element, i) => aim(element, near[i], '15vh'))
       if (hasTrait('scent')) {
         const { plants, meat } = player.stats.mouths.reduce((all, m) => ({ plants: all.plants || m.plants, meat: all.meat || m.meat }), { plants: false, meat: false })
         const far = getSim().food
@@ -120,7 +181,20 @@ export function Hud() {
         <span className="dna" aria-label={`${Math.floor(dna)} DNA`}><Icon name="dna" /> {Math.floor(dna)}</span>
       </div>
 
+      <Deeds />
+
+      {tide && (
+        <div className="tide" key={tide} style={{ '--c': TIDES[tide].color } as CSSProperties} role="status">
+          <Icon name={TIDE_ICONS[tide]} />
+          <span><b>{TIDES[tide].name}</b>{TIDES[tide].hint}</span>
+          <i ref={tideBar} />
+        </div>
+      )}
+
       <SoundButton />
+      <button className="round story" onClick={() => setGame({ mode: 'life' })} aria-label="Your story and what comes next" title="Your story (L)">
+        <Icon name="life" />
+      </button>
       <button className="round book" onClick={() => setGame({ mode: 'log' })} aria-label={`Species log, ${studied.length} studied`} title="Species log">
         <Icon name="log" />
       </button>
@@ -129,6 +203,11 @@ export function Hud() {
 
       {owned.includes('scent') && [0, 1].map((i) => (
         <i key={i} className="pointer" ref={(element) => { pointers.current[i] = element }}><Icon name="play" /></i>
+      ))}
+
+      <i className="pointer guest" ref={visitor}><Icon name="trade" /></i>
+      {statsOf(design).feel > 0 && [0, 1, 2].map((i) => (
+        <i key={i} className="pointer alarm" ref={(element) => { alarms.current[i] = element }}><Icon name="play" /></i>
       ))}
 
       <div className="ruler" style={{ width: `${((RULER[layer] / micronsAt(layer)) / VIEW) * 100}vh` }}>{RULER[layer]} µm</div>

@@ -1,43 +1,32 @@
-import { getGame, restart, setGame } from '../game/store'
+import { loadFossils } from '../game/fossils'
+import { getGame, pendingTurn, restart, setGame } from '../game/store'
 import { LAYERS } from '../sim/layers'
 import { resetSim } from '../sim/sim'
 import { Icon } from './icons'
 import { SoundButton } from './SoundButton'
 
 export function Title() {
-  const { layer, growth } = getGame()
+  const game = getGame()
+  const { layer, growth } = game
   const begun = layer > 0 || growth > 0
-  const begin = () => {
-    setGame({ mode: begun ? 'play' : 'edit' })
-  }
   return (
     <main className="screen">
       <SoundButton />
       <h1>Brinefolk</h1>
-      <button className="round big" onClick={begin} aria-label={begun ? `Continue in ${LAYERS[layer].name}` : 'Start'} autoFocus>
+      <button className="round big" onClick={() => setGame({ mode: pendingTurn(game) ? 'life' : begun ? 'play' : 'edit' })} aria-label={begun ? `Continue in ${LAYERS[layer].name}` : 'Start'} autoFocus>
         <Icon name="play" />
       </button>
-      {begun && (
-        <button className="round" onClick={() => { resetSim(); restart() }} aria-label="New game" title="New game">
-          <Icon name="again" />
-        </button>
-      )}
-    </main>
-  )
-}
-
-export function End() {
-  return (
-    <main className="screen">
-      <h1 className="small">You reached the light</h1>
-      <p>The microbial age is yours. The next age is not built yet.</p>
       <div className="row">
-        <button className="round big" onClick={() => setGame({ mode: 'play', growth: 0 })} aria-label="Keep swimming" title="Keep swimming">
-          <Icon name="play" />
-        </button>
-        <button className="round" onClick={() => { resetSim(); restart() }} aria-label="New game" title="New game">
-          <Icon name="again" />
-        </button>
+        {begun && (
+          <button className="round" onClick={() => { resetSim(); restart() }} aria-label="New game" title="New game">
+            <Icon name="again" />
+          </button>
+        )}
+        {loadFossils().length > 0 && (
+          <button className="round" onClick={() => setGame({ mode: 'fossils' })} aria-label="Fossils of your past kinds" title="Your past kinds">
+            <Icon name="fossil" />
+          </button>
+        )}
       </div>
     </main>
   )

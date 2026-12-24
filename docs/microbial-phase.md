@@ -6,22 +6,22 @@ You are one cell on the dark floor of the sea. You eat, grow and rise through fi
 
 ## Original by design
 
-The game is its own work. Do not copy Spore's name, interface, creatures, parts, art, music, levels or text, or those of any other game. Our own choices are the side-on view, the climb toward light, the five layers, the jelly bodies with visible insides, the part shapes, the names and the generated sound.
+The game is its own work. Do not copy Spore's name, interface, creatures, parts, art, music, levels or text, or those of any other game. Our own choices are the side-on view, the climb toward light, the five layers, the jelly bodies with visible insides, the part shapes, the names, the life story drawn as layers of sea floor, the turning points, the gifts and the generated sound.
 
 Broad ideas we learned from:
 
-- **Spore:** build with your hands, see it at once, and let parts do things. [Review](https://www.gamedeveloper.com/game-platforms/analysis-integrated-character-creation-in-spore)
+- **Spore:** build with your hands, see it at once, let parts do things, and show how a life so far shapes what comes next. [Review](https://www.gamedeveloper.com/game-platforms/analysis-integrated-character-creation-in-spore)
 - **Modern Warfare (2019):** change a part's form instead of climbing levels, with [a price for every gain](https://www.gamesradar.com/call-of-duty-modern-warfare-gunsmith-system).
 - **Plague Inc:** [new abilities can turn up mid-run](https://plagueinc.wiki.gg/wiki/Mutation), and points earned in play buy the next step. Our tree of life, its branches, its look and everything on it are our own.
 
 ## Two things to spend
 
-- **DNA** is earned by eating, studying new species, beating creatures and rising a layer. It is spent for good on the tree of life. One climb earns roughly 300 to 450 DNA. The whole tree costs over 1,300, so nobody gets everything.
+- **DNA** is earned by eating, studying new species, beating creatures and rising a layer. It is spent for good on the tree of life. Test bots earned roughly 650 to 850 DNA in one full climb. The whole tree costs almost 1,900, so nobody gets everything.
 - **Energy** is what a body can keep running. Every part, gene, skin and inner body uses some while fitted, and repeats of the same part cost more each time. Refitting is free.
 
 ## Tree of life
 
-Four branches grow out of your creature: feeding, moving, fighting and living. They unlock 16 parts, 7 genes, 5 inner bodies, 4 skins and 9 lasting traits.
+Four branches grow out of your creature: feeding, moving, fighting and living. They hold 20 parts, 9 genes, 5 inner bodies, 5 of the 6 skins and 12 lasting traits. You start with a few of them.
 
 - **Mutations:** two free random branches turn up in every layer.
 - **Absorbed genes:** beaten creatures sometimes drop a gene, which can jump far ahead on the tree. The giant of each layer always drops one if it has something new.
@@ -29,23 +29,60 @@ Four branches grow out of your creature: feeding, moving, fighting and living. T
 
 ## Creature editor
 
-- **Parts:** 16 parts with 3 forms each. Drag them on, move them, size them and spin them. Parts off the middle line come in pairs.
+- **Parts:** 20 parts with 3 forms each. Drag them on, move them, size them, stretch them, spin them and copy them. A long part reaches further but does its main job less well. Parts off the middle line come in pairs.
 - **Genes:** each part has 2 sockets. A gene changes what the part does and shows on it.
-- **Body:** 6 thickness grips, 6 bend grips, length, depth and 4 skins.
+- **Body:** 6 thickness grips, 6 bend grips, length, depth and 6 skins.
 - **Insides:** 3 places for working bodies that show through the skin.
+- **Saved bodies:** 3 places to keep a body and swap back to it.
 - **Paint:** 5 colors, a color for any single part, 12 patterns, and sliders for pattern size, pattern strength and see-through skin.
 - **Place matters:** tails push best pointing straight back, sun catchers work best on top, spikes hurt what touches their tips, and a mouth only bites what is in front of it.
 - **Words:** pictures and meters carry the meaning. One short line appears on hover.
 
 ## Five layers, five rules
 
-| Layer | Rule |
+| Layer | Rule | Its own goal |
+| --- | --- | --- |
+| The Silt | Warm vents cough up food. | Eat food from the vents |
+| Glowbeds | Touching a spark scares hunters away and speeds you up. | Touch sparks |
+| Rose Haze | Currents carry you, your food and everyone else. | Ride the currents |
+| Greenlight | Viruses latch on and drain you until you dash. | Shake off viruses |
+| Skin of the Sea | Moving sunbeams burn bare skin, but feed bodies that catch light. | Cross the sunbeams |
+
+To rise, you need a full growth meter and two of three goals: study new species, beat the giant, or meet the layer's own goal. The third is optional and pays DNA like the others.
+
+## Sea events
+
+Now and then the water changes for a short while: a bloom of food, marine snow, a hunting party whose hunters pay double, or calm water that brings out guests.
+
+## Partners
+
+Tiny guests drift by. Catch one and choose: eat it for DNA now, or keep it. A kept partner lives on your body, helps all the time and takes a small share of your food. There is room for two, or three with the Open door trait.
+
+| Partner | Help |
 | --- | --- |
-| The Silt | Warm vents cough up food. |
-| Glowbeds | Touching a spark scares hunters away and speeds you up. |
-| Rose Haze | Currents carry you, your food and everyone else. |
-| Greenlight | Viruses latch on and drain you until you dash. |
-| Skin of the Sea | Moving sunbeams burn bare skin, but feed bodies that catch light. |
+| Rowers | Swim faster |
+| Green guests | Grow a little by themselves |
+| Night lights | Hunters notice you later |
+| Bodyguards | Hits hurt less |
+| Cleaners | Poison and viruses fade fast |
+| Brewers | More DNA from food |
+
+## Life story and gifts
+
+The life story (L key) stacks every evolution, partner, giant and choice in the layer where it happened. Four scales sum up how you live:
+
+| Scale | Moved by |
+| --- | --- |
+| Plants or meat | What you eat |
+| Gentle or fierce | Species studied against creatures beaten |
+| Sturdy or swift | Your body and the branches you buy |
+| Alone or together | Partners kept against partners eaten, and daughter cells |
+
+- **Turning points:** after each of the first four layers you pick one of three ways to go. Each helps at once and pushes the scales for good.
+- **Gifts:** where a scale rests decides one of three gifts, so there are 12 in all. The screen says what each would mean in a many-celled age, and shows an imagined descendant built from your own body, colors and parts.
+- **That age is not built.** The gifts and the descendant are only a preview. Nothing in the game leads there yet.
+- **Heirlooms:** at the surface you pass one gift on. It gives your next kind a small, real head start.
+- **Fossils:** every kind that reaches the surface is kept on the fossil shelf.
 
 ## Evidence and what the game does with it
 
@@ -69,6 +106,19 @@ Four branches grow out of your creature: feeding, moving, fighting and living. T
 | Glass diatom shells give strong mechanical protection. [15] | The glass skin is the toughest and heaviest. |
 | *Loxodes* senses gravity with a tiny weight inside the cell. [16] | The balance stone sharpens turns. |
 | Ciliates have two kinds of nucleus, one busy and one kept in reserve. [17] | The second core gives more DNA from food. |
+| Bacteria attached to the termite microbe *Mixotricha* push it along. [18] | Rowers make you faster. |
+| Ciliates of the genus *Euplotidium* that carry intact bacterial defenders were not eaten by a hunter in tests. [19] | Bodyguards soften hits. |
+| Algae living in *Paramecium* give it sugar and oxygen, and get shelter in return. [20] | Green guests feed you a little. |
+| Glowing bacteria help a small squid hide its outline from below. [21] | Night lights make hunters notice you later. |
+| Resident microbes can keep harmful ones out of a gut. [22] | Cleaners clear poison and viruses. |
+| Some bacteria live on what others leave behind. [23] | Brewers squeeze more from your food. |
+| A third horn on the alga *Ceratium* may help it avoid grazers. This is a suggestion, not proof. [24] | Horns make you look too big to swallow. |
+| Chalk plates probably protect some algae from grazing and strong sun. Protection from viruses is less certain. [25] | Chalk skin blocks sunburn and most viruses. |
+| *Giardia* holds on with a disc that partly works by suction. [26] | Suckers let you rest on rocks. |
+| Some single cells react to touch with electric signals. [27] | Feelers sense hunters early. |
+| Dead bits sink from the surface for weeks and feed the deep. [28] | Marine snow is a food event. |
+| Living with a predator pushed a single-celled alga to form many-celled groups within 50 weeks. [29] | How you live shapes your descendant. |
+| A molecule from bacteria makes the closest living relatives of animals form colonies. [30] | Partners push you toward living together. |
 
 ## Invented for play
 
@@ -78,6 +128,8 @@ Four branches grow out of your creature: feeding, moving, fighting and living. T
 - What genes, skins, traits and inner bodies do is simplified: a second core does not really earn anything, and a balance stone does not really make cells nimble.
 - Daughter cells that fight beside you, giants that carry genes, and rivals that answer your choices within minutes are game ideas.
 - Vents puff out the same green food you find elsewhere. Real vent microbes are not plants.
+- Jets, sea event timing, horns that work on every hunter, and how strongly each partner helps are game ideas. The cleaners, night lights and brewers borrow from guts, squid and bacteria, not from cells carrying partners like these.
+- The gifts, the descendant, the turning points and heirlooms are made up. Nobody can read a cell's future from how it lives.
 - You can redesign the body at any time. Real lineages cannot.
 - Real evolution has no direction and no goal. The climb toward light is a story choice.
 
@@ -100,3 +152,16 @@ Four branches grow out of your creature: feeding, moving, fighting and living. T
 15. Hamm et al., [Architecture and material properties of diatom shells provide effective mechanical protection](https://www.nature.com/articles/nature01416), 2003
 16. Romanova and Moroz, [Parallel evolution of gravity sensing](https://www.frontiersin.org/articles/10.3389/fcell.2024.1346032/full), 2024
 17. Rzeszutek et al., [Programmed genome rearrangements in ciliates](https://pmc.ncbi.nlm.nih.gov/articles/PMC7599177), 2020
+18. Fu et al., [Bacteria that propel *Mixotricha*](https://pmc.ncbi.nlm.nih.gov/articles/PMC12483993), ISME Journal, 2025
+19. [Defense by epixenosomes on *Euplotidium itoi*](https://core.ac.uk/display/80230967)
+20. Jenkins, [The *Paramecium* and *Chlorella* partnership](https://pmc.ncbi.nlm.nih.gov/articles/PMC10994274), 2024
+21. Nyholm and McFall-Ngai, [The squid and *Vibrio* partnership](https://pmc.ncbi.nlm.nih.gov/articles/PMC8440403), 2021
+22. Buffie and Pamer, [Microbiota-mediated colonization resistance against intestinal pathogens](https://pmc.ncbi.nlm.nih.gov/articles/PMC4194195), 2013
+23. Smith et al., [The Classification and Evolution of Bacterial Cross-Feeding](https://www.frontiersin.org/article/10.3389/fevo.2019.00153), 2019
+24. Bertolo et al., [Horns of *Ceratium hirundinella*](https://agris.fao.org/search/ru/records/65de1e320f3e94b9e5cab5a5), 2010
+25. Monteiro et al., [Why marine phytoplankton calcify](https://pmc.ncbi.nlm.nih.gov/articles/PMC4956192), 2016
+26. Woessner et al., [The *Giardia* ventral disc](https://pmc.ncbi.nlm.nih.gov/articles/PMC3294447), 2012
+27. de Peyer and Deitmer, [Touch currents in *Stylonychia*](https://cob.silverchair.com/jeb/article-pdf/3194811/jexbio_88_1_73.pdf), 1980
+28. NOAA, [What is marine snow?](https://oceanservice.noaa.gov/facts/marinesnow.html)
+29. Herron et al., [*De novo* origins of multicellularity in response to predation](https://link.springer.com/article/10.1038/s41598-019-39558-8), 2019
+30. Alegado et al., [A bacterial molecule triggers colonies in choanoflagellates](https://pmc.ncbi.nlm.nih.gov/articles/PMC3463246), 2012

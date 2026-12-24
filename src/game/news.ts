@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 /** Short picture notes that slide in while swimming. */
 export interface News {
   key: number
-  kind: 'mutation' | 'gene' | 'species' | 'giant'
+  kind: 'mutation' | 'gene' | 'species' | 'giant' | 'deed'
   id: string
 }
 

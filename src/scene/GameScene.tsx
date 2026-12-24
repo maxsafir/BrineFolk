@@ -1,10 +1,11 @@
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { MathUtils, Vector3 } from 'three'
-import { getGame, setGame } from '../game/store'
+import { getGame, setGame, useGame } from '../game/store'
 import { getSim } from '../sim/sim'
 import { Food, GeneView, Pops, RockView, Specks } from './Bits'
 import { CellView, Giants } from './Creatures'
+import { GuestView } from './Partners'
 import { WondersView } from './WondersView'
 
 const MOVES: Record<string, [number, number]> = {
@@ -15,8 +16,11 @@ const MOVES: Record<string, [number, number]> = {
 export function GameScene() {
   const { camera, gl } = useThree()
   const [, redraw] = useState(0)
+  // Partners show on the body as soon as they move in.
+  useGame()
   const input = useMemo(() => ({ keys: new Set<string>(), pointer: null as null | { x: number; y: number } }), [])
   const spot = useMemo(() => new Vector3(), [])
+  const clock = useRef(0)
 
   useEffect(() => {
     const sim = getSim()
@@ -37,7 +41,7 @@ export function GameScene() {
     }
     const down = (e: KeyboardEvent) => {
       if (e.code === 'Escape' && getGame().mode === 'log') setGame({ mode: 'play' })
-      if (getGame().mode !== 'play') return
+      if (getGame().mode !== 'play' || getGame().offer) return
       if (e.code in MOVES) {
         input.keys.add(e.code)
         input.pointer = null
@@ -48,6 +52,7 @@ export function GameScene() {
       }
       if (e.code === 'KeyQ') getSim().puff()
       if (e.code === 'KeyE') setGame({ mode: 'edit' })
+      if (e.code === 'KeyL') setGame({ mode: 'life' })
     }
     const up = (e: KeyboardEvent) => input.keys.delete(e.code)
     const clear = () => input.keys.clear()
@@ -73,7 +78,7 @@ export function GameScene() {
     const sim = getSim()
     const { player, steer } = sim
     const { mode } = getGame()
-    if (mode === 'log') return
+    if (mode === 'log' || getGame().offer) return
 
     if (mode !== 'play') {
       // On the title and ending screens the cell wanders by itself.
@@ -98,6 +103,13 @@ export function GameScene() {
 
     const before = sim.version
     sim.advance(delta)
+    if (mode === 'play') {
+      clock.current += delta
+      if (clock.current > 2) {
+        setGame({ seconds: getGame().seconds + clock.current })
+        clock.current = 0
+      }
+    }
     if (sim.version !== before) redraw(sim.version)
 
     const ease = 1 - Math.exp(-5 * delta)
@@ -121,6 +133,7 @@ export function GameScene() {
       {sim.cells.map((cell) => <CellView key={cell.id} cell={cell} />)}
       {sim.genes.map((gene) => <GeneView key={gene.id} gene={gene} />)}
       <WondersView />
+      <GuestView />
       <Pops />
     </>
   )

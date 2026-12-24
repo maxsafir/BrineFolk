@@ -28,6 +28,10 @@ export const PARTS: Record<PartType, Entry> = {
   lantern: { name: 'Glow', cost: 20, fact: 'Lights the dark, but draws attention' },
   sunpatch: { name: 'Sun catcher', cost: 28, fact: 'Heals in light. Works best on top' },
   lasso: { name: 'Lasso', cost: 32, fact: 'Reels in food. Haptophyte algae have one' },
+  horn: { name: 'Horn', cost: 22, fact: 'Makes you look too big to swallow' },
+  sucker: { name: 'Sucker', cost: 18, fact: 'Rest on rocks: heal fast, and hunters look past you' },
+  jet: { name: 'Jet', cost: 32, fact: 'Dashes hit harder and blast back whatever follows' },
+  feeler: { name: 'Feeler', cost: 14, fact: 'Feels hunters coming before you can see them' },
 }
 
 export interface GeneInfo extends Entry {
@@ -37,16 +41,18 @@ export interface GeneInfo extends Entry {
 
 const MOUTHS = ['rasp', 'snapper', 'siphon', 'vortex'] as const
 const MOVERS = ['whip', 'fuzz', 'frill', 'gasbag'] as const
-const ALL: readonly PartType[] = [...MOUTHS, ...MOVERS, 'spike', 'plate', 'dart', 'cloud', 'eye', 'lantern', 'sunpatch', 'lasso']
+const ALL: readonly PartType[] = [...MOUTHS, ...MOVERS, 'spike', 'plate', 'dart', 'cloud', 'eye', 'lantern', 'sunpatch', 'lasso', 'horn', 'sucker', 'jet', 'feeler']
 
 export const GENES: Record<GeneType, GeneInfo> = {
   boost: { name: 'Boost', color: '#ff9a3d', cost: 26, fits: ALL, fact: 'Stronger part, less health' },
   crust: { name: 'Crust', color: '#efe2cc', cost: 20, fits: ALL, fact: 'Adds protection and weight' },
   surge: { name: 'Surge', color: '#ffe14d', cost: 28, fits: MOVERS, fact: 'Dash more often, turn slower' },
   leech: { name: 'Leech', color: '#ff4d6d', cost: 34, fits: MOUTHS, fact: 'Bites heal you, but hurt less' },
-  slick: { name: 'Slick', color: '#74d4ff', cost: 28, fits: [...MOVERS, 'plate', 'spike'], fact: 'Slips through water, protects less' },
+  slick: { name: 'Slick', color: '#74d4ff', cost: 28, fits: [...MOVERS, 'plate', 'spike', 'jet', 'horn'], fact: 'Slips through water, protects less' },
   venom: { name: 'Venom', color: '#a8f03c', cost: 38, fits: ['snapper', 'siphon', 'spike', 'dart', 'cloud', 'lasso'], fact: 'Poison keeps working, first hit is weaker' },
   shock: { name: 'Shock', color: '#c79bff', cost: 42, fits: ['snapper', 'spike', 'plate', 'dart', 'lantern', 'lasso'], fact: 'Stuns for a moment, costs you speed' },
+  regrow: { name: 'Regrow', color: '#7dffb8', cost: 30, fits: ALL, fact: 'Heals you slowly, part works a little less' },
+  lean: { name: 'Lean', color: '#d7dcff', cost: 5, fits: ALL, fact: 'Part needs half the energy, but is weaker' },
 }
 
 export const INSIDES: Record<Organelle, Entry & { color: string }> = {
@@ -62,4 +68,6 @@ export const SKIN_INFO: Record<(typeof SKINS)[number], Entry> = {
   hide: { name: 'Hide', cost: 30, fact: 'Tougher, and heals slowly' },
   slime: { name: 'Slime', cost: 42, fact: 'Slips through water. Viruses lose their grip' },
   glass: { name: 'Glass', cost: 60, fact: 'Diatoms build glass shells: strong but heavy' },
+  chalk: { name: 'Chalk plates', cost: 48, fact: 'Coccolith shells: keep out sunburn and most viruses' },
+  velvet: { name: 'Velvet', cost: 40, fact: 'A coat of tiny hairs: quicker, and feels more' },
 }

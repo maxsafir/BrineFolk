@@ -83,6 +83,28 @@ export const speciesThumb = (index: number, design: Design) =>
     return snap(creatureGeometry(design), 0.95)
   })
 
+const bodies = new WeakMap<Design, string>()
+
+/** A portrait of one of the player's own bodies. */
+export function designThumb(design: Design) {
+  let url = bodies.get(design)
+  if (!url) {
+    dress(material, design)
+    mesh.rotation.set(0.15, -0.35, 0)
+    url = snap(creatureGeometry(design), 0.95)
+    bodies.set(design, url)
+  }
+  return url
+}
+
+const STONE = { base: '#d8c4a0', second: '#a98f6b', belly: '#e9dcc0', trim: '#b89d78', glow: '#f3e8cf' }
+export const fossilThumb = (design: Design) => {
+  const pressed: Design = { ...design, body: { ...design.body, skin: 1 }, paint: { ...design.paint, ...STONE }, parts: design.parts.map((p) => ({ ...p, tint: undefined, genes: [null, null] })), insides: [null, null, null] }
+  dress(material, pressed)
+  mesh.rotation.set(0.05, -0.1, 0.08)
+  return snapOnce(creatureGeometry(pressed), 0.95)
+}
+
 export function patternThumb(paint: Paint) {
   dress(material, { ...model, paint })
   mesh.rotation.set(0.1, -0.3, 0)

@@ -42,6 +42,16 @@ export interface Stats extends Meters {
   light: number
   thrift: number
   slippery: boolean
+  /** Chalk keeps out burning light and most viruses. */
+  sheltered: boolean
+  /** How much bigger you look to others, 1 for no change. */
+  bulk: number
+  /** How well you rest on rocks. */
+  grip: number
+  /** Extra punch behind a dash. */
+  jet: number
+  /** How far away you feel hunters. */
+  feel: number
   cloud: { power: number; size: number } & Effects | null
   lassos: ({ x: number; y: number; nx: number; ny: number; reach: number; strength: number } & Effects)[]
   /** Plates that stun what bites them. */
@@ -68,6 +78,10 @@ const FORM: Record<PartType, [number, number][]> = {
   lantern: [[1, 1], [0.7, 2], [1.25, 0.6]],
   sunpatch: [[1, 1], [0.8, 1], [1.25, 1]],
   lasso: [[1, 1], [1.4, 0.8], [0.8, 1.3]],
+  horn: [[1, 1], [1.25, 1.2], [1.1, 0.8]],
+  sucker: [[1, 1], [0.8, 1.4], [1.3, 0.8]],
+  jet: [[1, 1], [1.25, 1.2], [0.85, 0.7]],
+  feeler: [[1, 1], [0.7, 1.7], [1.35, 0.5]],
 }
 
 const FORM_COST = [1, 1.25, 1.4]
@@ -75,7 +89,7 @@ const FORM_COST = [1, 1.25, 1.4]
 const REPEAT = 0.4
 
 const partPrice = (item: Part, before: number) =>
-  Math.round(PARTS[item.type].cost * FORM_COST[item.form] * (0.35 + 0.65 * item.size ** 1.3) * (1 + REPEAT * before)) +
+  Math.round(PARTS[item.type].cost * (item.genes.includes('lean') ? 0.5 : 1) * (0.75 + 0.25 * (item.long ?? 1)) * FORM_COST[item.form] * (0.35 + 0.65 * item.size ** 1.3) * (1 + REPEAT * before)) +
   item.genes.reduce((sum, gene) => sum + (gene ? GENES[gene].cost : 0), 0)
 
 /** The full bill. Repeats of the same thing get steadily dearer. */
@@ -117,7 +131,7 @@ export function statsOf(design: Design): Stats {
   let dash = 1
   const stats: Stats = {
     speed: 0, turn: 0, dash: 0, bite: 0, guard: 0, health: 0, sight: 0, heal: 0,
-    glide: 0, sting: 0, stingEffects: plain(), lure: 0, lift: 0, light: 0, thrift: 1, slippery: false,
+    glide: 0, sting: 0, stingEffects: plain(), lure: 0, lift: 0, light: 0, thrift: 1, slippery: false, sheltered: false, bulk: 1, grip: 0, jet: 0, feel: 0,
     cloud: null, lassos: [], jolt: 0, mouths: [], spikes: [],
   }
 
@@ -126,10 +140,13 @@ export function statsOf(design: Design): Stats {
     const has = (gene: GeneType) => item.genes.filter((g) => g === gene).length
     const [formMain, formSide] = FORM[item.type][item.form]
     const power = item.size * (isPaired(body, item) ? 1.5 : 1)
-    const main = formMain * (1 + 0.35 * has('boost')) * (1 - 0.18 * has('venom')) * (1 - 0.2 * has('leech'))
-    const side = formSide
+    const long = item.long ?? 1
+    // Stretching trades strength for reach. Tails are the other way around.
+    const main = formMain * long ** (item.type === 'whip' ? 0.35 : -0.3) *
+      (1 + 0.35 * has('boost')) * (1 - 0.18 * has('venom')) * (1 - 0.2 * has('leech')) * (1 - 0.1 * has('regrow')) * (has('lean') ? 0.78 : 1)
+    const side = formSide * long ** (item.type === 'whip' ? -0.6 : 0.5)
     const effects: Effects = { venom: has('venom') * 4 * item.size, shock: has('shock') * 0.7, leech: has('leech') * 0.4 }
-    const tip = (length: number) => ({ x: position.x + normal.x * length, y: position.y + normal.y * length })
+    const tip = (length: number) => ({ x: position.x + normal.x * length * long, y: position.y + normal.y * length * long })
 
     toughness *= 1 - 0.07 * has('boost')
     guard += 0.24 * has('crust')
@@ -139,6 +156,7 @@ export function statsOf(design: Design): Stats {
     slick += 0.07 * has('slick')
     guard -= 0.08 * has('slick')
     speedUp *= 1 - 0.05 * has('shock')
+    heal += 0.4 * has('regrow')
 
     switch (item.type) {
       case 'whip':
@@ -193,6 +211,22 @@ export function statsOf(design: Design): Stats {
       case 'lasso':
         stats.lassos.push({ ...tip(0.6 * item.size), nx: normal.x, ny: normal.y, reach: 2.4 * side * Math.sqrt(item.size), strength: main * item.size, ...effects })
         break
+      case 'horn':
+        stats.bulk = Math.min(1.7, stats.bulk + 0.13 * main * side * power)
+        weight += 0.04 * power
+        break
+      case 'sucker':
+        stats.grip += 0.9 * main * power
+        break
+      case 'jet':
+        stats.jet += 0.55 * main * power
+        thrust += 0.3 * power * Math.max(0, -normal.x)
+        dash -= 0.06 * side
+        break
+      case 'feeler':
+        stats.feel += 4 * side * Math.sqrt(power)
+        turn += 0.3 * main * power
+        break
       default: {
         const bite = { rasp: 3, snapper: 10, siphon: 6, vortex: 1.5 }[item.type]
         stats.mouths.push({
@@ -232,6 +266,17 @@ export function statsOf(design: Design): Stats {
   if (skin === 'glass') {
     guard += 1
     weight += 0.2
+  }
+
+  if (skin === 'chalk') {
+    guard += 0.45
+    weight += 0.1
+    stats.sheltered = true
+  }
+  if (skin === 'velvet') {
+    speedUp *= 1.05
+    turn *= 1.15
+    stats.feel += 2.5
   }
 
   const drag = (0.55 + 0.75 * thickest + weight) * Math.max(0.55, 1 - slick)

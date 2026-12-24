@@ -1,4 +1,5 @@
 import { play } from '../game/audio'
+import { boostsOf } from '../game/boosts'
 import { getGame, hasTrait } from '../game/store'
 import { LAYERS } from './layers'
 import type { Cell, Sim } from './sim'
@@ -33,6 +34,7 @@ export class Wonders {
   private ids = 1
   private puffAt = 0
   private sun = 0
+  private lit = false
 
   get kind() {
     return LAYERS[getGame().layer].wonder
@@ -46,6 +48,14 @@ export class Wonders {
     if (kind === 'viruses') this.swarm(sim, dt)
     else this.viruses = []
     if (kind === 'beams') this.shine(sim, dt)
+    if (kind === 'currents') this.ride(sim, dt)
+  }
+
+  /** Counts how far the current carries a player who swims along with it. */
+  private ride(sim: Sim, dt: number) {
+    const { player } = sim
+    const flow = this.flow(player.x, player.y, sim.time)
+    if (!player.dead && Math.abs(flow.x) > 1.2 && Math.sign(flow.x) === Math.sign(Math.cos(player.heading))) sim.achieve('wonder', Math.abs(flow.x) * dt)
   }
 
   /** Vents breathe on a slow cycle. From 0 to 1 while one is active. */
@@ -63,6 +73,7 @@ export class Wonders {
       if (power < 0.35 || sim.food.length > 110) continue
       const f = sim.drop(Math.random() < 0.8 ? 'plant' : 'meat', rock.x + (Math.random() - 0.5) * 0.5, rock.y + rock.size * 1.35, 0.5)
       f.vy = 2.6 + Math.random() * 1.6
+      f.warm = true
     }
   }
 
@@ -80,6 +91,7 @@ export class Wonders {
       sim.pop('spark', spark.x, spark.y, 7)
       sim.zoomUntil = sim.time + 3
       play('spark')
+      sim.achieve('wonder')
       for (const cell of sim.cells) {
         if (cell.habit !== 'hunter' || Math.hypot(cell.x - player.x, cell.y - player.y) > 8) continue
         cell.mood = 'flee'
@@ -118,16 +130,20 @@ export class Wonders {
         const slips = player.stats.slippery && sim.time - v.since > 1
         if (shaken || slips || player.dead) {
           sim.pop('hit', v.x, v.y, 0.7)
-          if (shaken) sim.nourish(1, 0.5, v.x, v.y)
+          if (shaken) {
+            sim.nourish(1, 0.4, v.x, v.y)
+            sim.achieve('wonder')
+          }
           return false
         }
         v.x = player.x + Math.cos(v.grip.angle + player.heading) * v.grip.distance
         v.y = player.y + Math.sin(v.grip.angle + player.heading) * v.grip.distance
         v.angle = v.grip.angle + player.heading + Math.PI / 2
-        sim.drain(player, (hasTrait('memory') ? 0.3 : 1.5) * dt)
+        sim.drain(player, (hasTrait('memory') ? 0.3 : 1.5) * boostsOf(getGame()).sickness * dt)
         return true
       }
-      const eager = player.dead ? 0 : distance < 5.5 ? 2.6 : 0.8
+      // The pores between chalk plates are too small for most viruses.
+      const eager = player.stats.sheltered && v.id % 4 !== 0 ? 0 : player.dead ? 0 : distance < 5.5 ? 2.6 : 0.8
       v.vx += ((dx / distance) * eager + Math.sin(sim.time * 1.7 + v.id) * 0.9 - v.vx) * dt * 1.6
       v.vy += ((dy / distance) * eager + Math.cos(sim.time * 1.3 + v.id * 2) * 0.9 - v.vy) * dt * 1.6
       v.x += v.vx * dt
@@ -151,7 +167,10 @@ export class Wonders {
 
   private shine(sim: Sim, dt: number) {
     const { player } = sim
-    if (player.dead || this.beamAt(player.x, sim.time) < 0.15) return
+    const lit = this.beamAt(player.x, sim.time) >= 0.15
+    if (lit && !this.lit && !player.dead) sim.achieve('wonder')
+    this.lit = lit
+    if (player.dead || !lit) return
     if (player.stats.light > 0.6) {
       player.health = Math.min(sim.maxHealth(player), player.health + (2 + player.stats.light) * dt)
       this.sun += dt
@@ -159,7 +178,7 @@ export class Wonders {
         this.sun = 0
         sim.grow(0.5)
       }
-    } else if (!hasTrait('shade')) {
+    } else if (!hasTrait('shade') && !player.stats.sheltered) {
       sim.drain(player, 5 * dt)
       player.hurt = Math.max(player.hurt, 0.18)
     }

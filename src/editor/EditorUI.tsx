@@ -1,19 +1,21 @@
 import { useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { GENES, INSIDES, PARTS, SKIN_INFO } from '../creature/catalog'
-import { GENE_TYPES, LIMITS, ORGANELLES, PART_TYPES, PATTERNS, RINGS, SKINS, type Design, type GeneType, type Paint, type Part, type PartType } from '../creature/design'
+import { GENE_TYPES, LIMITS, ORGANELLES, PART_TYPES, PATTERNS, RINGS, SKINS, newPartId, type Design, type GeneType, type Paint, type Part, type PartType } from '../creature/design'
 import { formName } from '../creature/parts'
 import { randomDesign, randomPaint } from '../creature/random'
 import { designCost, extraCost, statsOf, type Meters } from '../creature/stats'
 import { play } from '../game/audio'
-import { energyOf, getGame, has, setGame, useGame } from '../game/store'
+import { boostsOf } from '../game/boosts'
+import { energyOf, getGame, has, setGame, useGame, type Game } from '../game/store'
 import { TREE, isOpen, priceOf } from '../game/tree'
 import { Icon, type IconName } from '../ui/icons'
-import { OrganellePic } from '../ui/Picture'
+import { PARTNERS } from '../game/partners'
+import { OrganellePic, PartnerPic } from '../ui/Picture'
 import { SoundButton } from '../ui/SoundButton'
 import {
   changePart, fits, hands, openEditor, placeFor, refuse, remember, removePart, setDesign, setEditor, showOnTree, undo, useEditor, type Tab,
 } from './state'
-import { geneThumb, partThumb, patternThumb, skinThumb } from './thumbs'
+import { designThumb, geneThumb, partThumb, patternThumb, skinThumb } from './thumbs'
 import { Tree } from './Tree'
 
 const METERS: [keyof Meters, IconName, string, number][] = [
@@ -53,11 +55,26 @@ function drag(event: ReactPointerEvent, onMove: (dx: number, dy: number) => void
   window.addEventListener('pointercancel', end)
 }
 
+/** The body's own numbers, with what choices and partners add on top. */
+function metersOf(design: Design, game: Game): Meters {
+  const stats = statsOf(design)
+  const boosts = boostsOf(game)
+  return {
+    ...stats,
+    speed: stats.speed * boosts.speed,
+    dash: stats.dash * boosts.dash,
+    bite: stats.bite * boosts.bite,
+    guard: (1 + stats.guard) / boosts.hurt - 1,
+    health: stats.health * boosts.health,
+  }
+}
+
 function MetersPanel() {
-  const { design } = useGame()
+  const game = useGame()
+  const { design } = game
   const { preview } = useEditor()
-  const now = statsOf(design)
-  const next = preview ? statsOf(preview) : now
+  const now = metersOf(design, game)
+  const next = preview ? metersOf(preview, game) : now
   return (
     <ul className="meters">
       {METERS.map(([key, icon, label, most]) => {
@@ -107,9 +124,8 @@ function Tray() {
     setEditor({ preview: type && withPart(design, type) })
   }
   return (
-    <>
-      {over && <Fact {...PARTS[over]} />}
       <div className="tray">
+        {over && <Fact {...PARTS[over]} />}
         {PART_TYPES.filter((type) => owned.includes(type)).map((type) => {
           const next = withPart(design, type)
           const cost = extraCost(design, next)
@@ -135,7 +151,41 @@ function Tray() {
         })}
         <MoreTile kind="part" />
       </div>
-    </>
+  )
+}
+
+/** Three bodies kept for later: swap between them whenever the water calls for it. */
+function Wardrobe() {
+  const { wardrobe, design } = useGame()
+  const keep = (slot: number) => {
+    setGame({ wardrobe: wardrobe.map((old, i) => (i === slot ? design : old)) })
+    play('place')
+  }
+  return (
+    <div className="wardrobe" aria-label="Saved bodies">
+      {wardrobe.map((saved, i) => (
+        <span key={i} className={saved === design ? 'on' : ''}>
+          <button
+            className={`round${saved && !fits(saved, design) ? ' dear' : ''}`}
+            aria-label={saved ? `Wear saved body ${i + 1}` : `Save this body in place ${i + 1}`}
+            title={saved ? 'Wear this body' : 'Save this body'}
+            onClick={() => {
+              if (!saved) return keep(i)
+              if (!fits(saved, design)) return refuse()
+              remember()
+              setDesign(saved)
+              setEditor({ selected: null })
+              play('gene')
+            }}
+          >
+            {saved ? <img src={designThumb(saved)} alt="" draggable={false} /> : <Icon name="hanger" />}
+          </button>
+          {saved && saved !== design && (
+            <button className="store" aria-label={`Replace saved body ${i + 1} with this one`} title="Save over this one" onClick={() => keep(i)}><Icon name="save" /></button>
+          )}
+        </span>
+      ))}
+    </div>
   )
 }
 
@@ -277,6 +327,34 @@ function PartRing() {
         <button className="grip g2" aria-label="Remove" title="Remove" onClick={() => { remember(); removePart(item.id); play('remove') }}>
           <Icon name="trash" />
         </button>
+        <button
+          className="grip g3"
+          aria-label="Stretch. Drag, or use the arrow keys"
+          title="Drag to stretch: longer reaches further, shorter is stronger"
+          onPointerDown={(e) => drag(e, (_, dy) => changePart(item.id, { long: clamp((item.long ?? 1) - dy * 0.008, LIMITS.long) }))}
+          onKeyDown={(e) => {
+            const by = { ArrowUp: 0.1, ArrowRight: 0.1, ArrowDown: -0.1, ArrowLeft: -0.1 }[e.key]
+            if (by) changePart(item.id, { long: clamp((item.long ?? 1) + by, LIMITS.long) })
+          }}
+        >
+          <Icon name="long" />
+        </button>
+        <button
+          className="grip g4"
+          aria-label="Copy"
+          title="Copy"
+          onClick={() => {
+            const twin: Part = { ...item, id: newPartId(), genes: [...item.genes], t: clamp(item.t > 0.5 ? item.t - 0.16 : item.t + 0.16, [0, 1]) }
+            const next = { ...design, parts: [...design.parts, twin] }
+            if (design.parts.length >= LIMITS.parts || !fits(next, design)) return refuse()
+            remember()
+            setDesign(next)
+            setEditor({ selected: twin.id })
+            play('place')
+          }}
+        >
+          <Icon name="copy" />
+        </button>
         <Sockets item={item} />
       </div>
     </div>
@@ -324,7 +402,7 @@ function Skins() {
 
 /** Three places inside the cell, and the working bodies that can live there. */
 function Insides() {
-  const { design, owned, fresh } = useGame()
+  const { design, owned, fresh, partners } = useGame()
   const { inside: slot } = useEditor()
   const [over, setOver] = useState<(typeof ORGANELLES)[number] | null>(null)
   const filled = (id: Design['insides'][number]): Design => ({ ...design, insides: design.insides.map((old, i) => (i === slot ? id : old)) })
@@ -347,8 +425,8 @@ function Insides() {
           {id ? <OrganellePic id={id} /> : <Icon name="plus" />}
         </button>
       ))}
-      {over && <Fact {...INSIDES[over]} />}
       <div className="tray">
+        {over && <Fact {...INSIDES[over]} />}
         {ORGANELLES.map((id) => {
           const mine = owned.includes(id)
           const next = filled(id)
@@ -370,6 +448,12 @@ function Insides() {
             </button>
           )
         })}
+        {partners.map((id) => (
+          <button key={id} className="tile partner" aria-label={`${PARTNERS[id].name}. ${PARTNERS[id].now}. Let it go`} title={`${PARTNERS[id].name}: ${PARTNERS[id].now}. Click to let it go`}
+            onClick={() => { setGame({ partners: partners.filter((p) => p !== id) }); play('remove') }}>
+            <PartnerPic id={id} />
+          </button>
+        ))}
         {design.insides[slot] && (
           <button className="tile more" aria-label="Take it out" title="Take it out" onClick={() => { remember(); setDesign(filled(null)); play('remove') }}>
             <Icon name="trash" />
@@ -592,6 +676,7 @@ export function EditorUI() {
       {tab === 'parts' && <><PartRing /><Tray /></>}
       {tab === 'shape' && <ShapeGrips />}
       {tab === 'insides' && <Insides />}
+      {(tab === 'parts' || tab === 'shape') && <Wardrobe />}
       {tab === 'paint' && <PaintPanel />}
 
       <button className="round big done" onClick={leave} aria-disabled={noMouth} aria-label={noMouth ? 'Add a mouth first' : 'Swim'} title={noMouth ? 'Add a mouth first' : 'Swim'}>

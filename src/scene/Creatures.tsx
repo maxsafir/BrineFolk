@@ -7,6 +7,7 @@ import { creatureMaterial } from '../creature/material'
 import { getGame } from '../game/store'
 import { giantsFor } from '../sim/layers'
 import { getSim, type Cell } from '../sim/sim'
+import { Coats } from './Partners'
 
 export function CellView({ cell }: { cell: Cell }) {
   const group = useRef<Group>(null)
@@ -36,7 +37,9 @@ export function CellView({ cell }: { cell: Cell }) {
 
   return (
     <group ref={group}>
-      <mesh geometry={creatureGeometry(design)} material={material} />
+      <mesh geometry={creatureGeometry(design)} material={material}>
+        {cell.habit === 'player' && <Coats partners={getGame().partners} body={design.body} />}
+      </mesh>
       {cell.elite && (
         <mesh ref={halo} position={[0, 0, -0.6]}>
           <ringGeometry args={[0.9, 1, 48]} />

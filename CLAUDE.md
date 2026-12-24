@@ -12,12 +12,12 @@ Microbial phase only. Read `docs/microbial-phase.md` before changing gameplay. B
 - `npm run build`: type check and production build
 
 ## Layout
-- `src/creature/`: designs as data, names and prices (`catalog.ts`), part shapes, body surface, paint shader, what parts do
-- `src/sim/`: the living world on Rapier and each layer's special rule (`wonders.ts`), with no drawing code
+- `src/creature/`: designs as data, names and prices (`catalog.ts`), part shapes, body surface, paint shader, what parts do, and the imagined descendant (`heir.ts`)
+- `src/sim/`: the living world on Rapier and each layer's special rule (`wonders.ts`), sea events and guests (`tides.ts`), with no drawing code
 - `src/scene/`: draws the world
 - `src/editor/`: the creature editor
-- `src/game/`: saved progress, the evolution tree and generated sound
-- `src/ui/`: title, in-game display, icons, styles
+- `src/game/`: saved progress, the evolution tree, partners, turning points and gifts (`legacy.ts`), what they do (`boosts.ts`), fossils and generated sound
+- `src/ui/`: title, in-game display, life story, offers, fossils, icons, styles
 - `src/App.tsx`: wires the modules together
 
 ## Rules

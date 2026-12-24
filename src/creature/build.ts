@@ -16,7 +16,7 @@ export function placePart(body: Body, item: Part, mirror = false) {
   const z = new Vector3().crossVectors(x, y)
   const turn = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, z))
   turn.multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), mirror ? -item.spin : item.spin))
-  return { position, normal: y, matrix: new Matrix4().compose(position, turn, new Vector3(1, 1, 1).multiplyScalar(item.size)) }
+  return { position, normal: y, matrix: new Matrix4().compose(position, turn, new Vector3(1, item.long ?? 1, 1).multiplyScalar(item.size)) }
 }
 
 /** Parts on the middle line are single. All others come in pairs. */

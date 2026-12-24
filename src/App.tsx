@@ -6,9 +6,13 @@ import { startAudio } from './game/audio'
 import { useGame } from './game/store'
 import { Backdrop } from './scene/Backdrop'
 import { GameScene } from './scene/GameScene'
+import { LifeScene } from './scene/LifeScene'
+import { Fossils } from './ui/Fossils'
 import { Hud } from './ui/Hud'
+import { Life } from './ui/Life'
 import { Log } from './ui/Log'
-import { End, Title } from './ui/Screens'
+import { Offer } from './ui/Offer'
+import { Title } from './ui/Screens'
 
 export function App() {
   const { mode } = useGame()
@@ -26,13 +30,14 @@ export function App() {
     <>
       <Canvas camera={{ position: [0, 0, 15], fov: 40, near: 0.1, far: 80 }} dpr={[1, 2]}>
         <Backdrop />
-        {mode === 'edit' ? <EditorScene /> : <GameScene />}
+        {mode === 'edit' ? <EditorScene /> : mode === 'life' || mode === 'end' ? <LifeScene /> : <GameScene />}
       </Canvas>
       {mode === 'title' && <Title />}
-      {mode === 'play' && <Hud />}
+      {mode === 'play' && <><Hud /><Offer /></>}
       {mode === 'log' && <Log />}
       {mode === 'edit' && <EditorUI />}
-      {mode === 'end' && <End />}
+      {(mode === 'life' || mode === 'end') && <Life />}
+      {mode === 'fossils' && <Fossils />}
     </>
   )
 }

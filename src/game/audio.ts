@@ -191,6 +191,13 @@ const SOUNDS = {
     sweep(120, 60, 0.5, 0.3)
   },
   spark: () => [0, 1, 2, 3].forEach((i) => sweep(900 + i * 420, 1500 + i * 420, 0.14, 0.14, 'sine', i * 0.04)),
+  tide: () => [0, 1, 2].forEach((i) => sweep(220 * 1.5 ** i, 225 * 1.5 ** i, 1.1, 0.16, 'triangle', i * 0.18)),
+  offer: () => [660, 880, 1100].forEach((f, i) => sweep(f, f * 1.02, 0.35, 0.16, 'sine', i * 0.12)),
+  deed: () => [392, 523, 659, 784].forEach((f, i) => sweep(f, f, 0.3, 0.2, 'triangle', i * 0.07)),
+  turn: () => {
+    splash(500, 1.2, 0.6)
+    ;[131, 196, 262, 330, 392].forEach((f, i) => sweep(f, f, 1.4, 0.18, 'triangle', i * 0.06))
+  },
   scan: () => [0, 1].forEach((i) => sweep(1050 + i * 520, 1060 + i * 520, 0.12, 0.17, 'sine', i * 0.1)),
   place: () => {
     sweep(300, 640, 0.09, 0.32, 'triangle')

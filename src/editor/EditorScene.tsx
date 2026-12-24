@@ -9,13 +9,14 @@ import { centerAt, locate, pointAt, radiusAt, xAt } from '../creature/surface'
 import { play } from '../game/audio'
 import { getGame, useGame } from '../game/store'
 import { Specks } from '../scene/Bits'
+import { Coats } from '../scene/Partners'
 import { carry, changePart, forget, getEditor, hands, newPart, refuse, remember, removePart, setDesign, setEditor, useEditor } from './state'
 
 const SNAP = 0.55
 
 /** The live creature on its turntable, and all pointer work for moving parts. */
 export function EditorScene() {
-  const { design } = useGame()
+  const { design, partners } = useGame()
   const { tab } = useEditor()
   const { camera, gl, size } = useThree()
   const table = useRef<Group>(null)
@@ -240,8 +241,8 @@ export function EditorScene() {
       let y = ((1 - point.y) / 2) * size.height
       if (element.dataset.room) {
         // Keep the whole ring of buttons on screen.
-        x = Math.max(250, Math.min(size.width - 250, x))
-        y = Math.max(165, Math.min(size.height - 290, y))
+        x = Math.max(250, Math.min(size.width - 260, x))
+        y = Math.max(165, Math.min(size.height - 330, y))
       }
       element.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`
       element.style.visibility = 'visible'
@@ -253,6 +254,7 @@ export function EditorScene() {
       <Specks />
       <group ref={table}>
         <mesh geometry={geometry} material={material} frustumCulled={false} />
+        <Coats partners={partners} body={design.body} />
       </group>
       <mesh ref={floating} material={material} visible={false} rotation={[0.3, -0.3, 0]} />
     </>

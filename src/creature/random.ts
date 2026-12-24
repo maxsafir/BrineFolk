@@ -71,11 +71,11 @@ const PLANS = {
 }
 
 const TIERS: { plans: (keyof typeof PLANS)[]; extras: PartType[]; skin: number }[] = [
-  { plans: ['bean', 'drop', 'hook'], extras: ['fuzz', 'spike', 'fuzz'], skin: 1 },
-  { plans: ['beads', 'eel', 'gourd'], extras: ['lantern', 'lantern', 'frill', 'lasso'], skin: 0 },
-  { plans: ['leaf', 'hook', 'drop'], extras: ['frill', 'gasbag', 'spike', 'frill'], skin: 2 },
-  { plans: ['hammer', 'gourd', 'beads', 'eel'], extras: ['sunpatch', 'dart', 'plate', 'cloud'], skin: 1 },
-  { plans: ['leaf', 'hammer', 'bean', 'eel'], extras: ['plate', 'gasbag', 'spike', 'sunpatch', 'dart'], skin: 3 },
+  { plans: ['bean', 'drop', 'hook'], extras: ['fuzz', 'spike', 'fuzz', 'feeler'], skin: 1 },
+  { plans: ['beads', 'eel', 'gourd'], extras: ['lantern', 'lantern', 'frill', 'lasso', 'feeler'], skin: 0 },
+  { plans: ['leaf', 'hook', 'drop'], extras: ['frill', 'gasbag', 'jet', 'frill', 'sucker'], skin: 5 },
+  { plans: ['hammer', 'gourd', 'beads', 'eel'], extras: ['sunpatch', 'dart', 'horn', 'cloud'], skin: 4 },
+  { plans: ['leaf', 'hammer', 'bean', 'eel'], extras: ['plate', 'gasbag', 'horn', 'sunpatch', 'dart', 'jet'], skin: 3 },
 ]
 
 export interface Wish {

@@ -4,9 +4,11 @@ import { hullOf, statsOf, type Effects, type Stats } from '../creature/stats'
 import type { Habit } from '../creature/random'
 import { play } from '../game/audio'
 import { announce } from '../game/news'
-import { absorb, enterLayer, getGame, has, hasTrait, mutate, setGame } from '../game/store'
+import { boostsOf } from '../game/boosts'
+import { DEEDS, DEEDS_NEEDED, absorb, count, enterLayer, finish, getGame, has, hasTrait, mutate, pendingTurn, remark, setGame, type Deed } from '../game/store'
 import { pressure } from '../game/tree'
-import { LAYERS, RISE_SCALE, eliteOf, speciesIn } from './layers'
+import { LAYERS, RISE_SCALE, deedGoal, eliteOf, speciesIn } from './layers'
+import { Tides } from './tides'
 import { Wonders, friends } from './wonders'
 
 /**
@@ -60,6 +62,10 @@ export interface Food {
   vx: number
   vy: number
   size: number
+  /** Came out of a vent. */
+  warm?: boolean
+  /** Falls slowly, like marine snow. */
+  sinks?: boolean
 }
 
 export interface Rock {
@@ -121,6 +127,9 @@ export class Sim {
   pops: Pop[] = []
   clouds: Cloud[] = []
   wonders = new Wonders()
+  tides = new Tides()
+  /** True while the player rests against a rock with a sucker. */
+  resting = false
   player: Cell
   /** Where the player wants to go, as a direction with strength 0 to 1. */
   steer = { x: 0, y: 0 }
@@ -141,8 +150,9 @@ export class Sim {
   private world = new RAPIER.World({ x: 0, y: 0, z: 0 })
   private ids = 1
   private rest = 0
-  private eliteLayer = -1
+  private giantAt = 0
   private twinAt = 0
+  private greenRest = 0
 
   constructor() {
     this.player = this.spawn(getGame().design, 'player', this.playerScale(), 0, 0)
@@ -154,7 +164,7 @@ export class Sim {
     return 0.44 + 0.2 * Math.min(1, growth / LAYERS[layer].need)
   }
 
-  private spawn(design: Design, habit: Cell['habit'], scale: number, x: number, y: number, species = -1): Cell {
+  spawn(design: Design, habit: Cell['habit'], scale: number, x: number, y: number, species = -1): Cell {
     const body = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y, 0).enabledTranslations(true, true, false).lockRotations(),
     )
@@ -178,7 +188,7 @@ export class Sim {
   }
 
   maxHealth(cell: Cell) {
-    if (cell.habit === 'player') return cell.stats.health
+    if (cell.habit === 'player') return cell.stats.health * boostsOf(getGame()).health
     return cell.stats.health * (cell.scale / 0.5) ** 1.5 * (cell.habit === 'ally' ? 1.2 : 0.75) * cell.tough * (cell.elite ? 2.2 : 1)
   }
 
@@ -263,8 +273,9 @@ export class Sim {
   private special() {
     const { layer, growth } = getGame()
     if (this.rising || this.player.dead) return
-    if (this.eliteLayer !== layer && growth > LAYERS[layer].need * 0.4) {
-      this.eliteLayer = layer
+    // It wanders back in until it is beaten once.
+    if (getGame().deeds.giant < 1 && this.time > this.giantAt && growth > LAYERS[layer].need * 0.3 && !this.cells.some((c) => c.elite)) {
+      this.giantAt = this.time + 25
       const kind = eliteOf(layer)
       const at = this.place(false)
       const giant = this.spawn(kind.design, 'hunter', this.player.scale * 1.75, at.x, at.y, kind.index)
@@ -272,7 +283,7 @@ export class Sim {
       giant.health = this.maxHealth(giant)
       announce('giant', String(kind.index))
     }
-    const wanted = Number(hasTrait('twin1')) + Number(hasTrait('twin2'))
+    const wanted = Number(hasTrait('twin1')) + Number(hasTrait('twin2')) + boostsOf(getGame()).daughters
     if (this.time > this.twinAt && this.cells.filter((c) => c.habit === 'ally').length < wanted) {
       this.twinAt = this.time + 12
       this.spawn(this.player.design, 'ally', this.player.scale * 0.6, this.player.x - 1, this.player.y - 0.6)
@@ -293,9 +304,26 @@ export class Sim {
 
   dash() {
     if (this.dashReady < 1 || this.player.dead || this.rising) return
-    this.dashing = 0.3 + 0.1 * Math.min(4, this.player.stats.glide)
+    const { player } = this
+    this.dashing = 0.3 + 0.1 * Math.min(4, player.stats.glide)
     this.dashReady = 0
+    count('dash')
     play('dash')
+    if (!player.stats.jet) return
+    // The jet throws back whatever is close behind.
+    const x = Math.cos(player.heading)
+    const y = Math.sin(player.heading)
+    this.pop('spark', player.x - x * 0.9, player.y - y * 0.9, 2 + player.stats.jet)
+    for (const cell of this.cells) {
+      const dx = cell.x - player.x
+      const dy = cell.y - player.y
+      const distance = Math.hypot(dx, dy)
+      if (cell === player || cell.habit === 'ally' || distance > 3.4 || (dx * x + dy * y) / (distance || 1) > -0.2) continue
+      const push = (4 + 5 * player.stats.jet) * Math.min(1.4, player.scale / cell.scale)
+      cell.body.setLinvel({ x: -x * push, y: -y * push, z: 0 }, true)
+      cell.hurt = 1
+      cell.stunUntil = Math.max(cell.stunUntil, this.time + 0.5)
+    }
   }
 
   /** Leaves a poison cloud behind the player. */
@@ -306,6 +334,27 @@ export class Sim {
     this.clouds.push({ id: this.ids++, x: this.player.x, y: this.player.y, size: cloud.size, power: cloud.power, venom: cloud.venom, at: this.time })
     this.version++
     play('cloud')
+  }
+
+  /** Moves a deed along. Two of three open the way up. */
+  achieve(deed: Deed, by = 1) {
+    const { deeds, layer, mode, dna } = getGame()
+    const goal = deedGoal(layer, deed)
+    if (mode !== 'play' || this.rising || deeds[deed] >= goal) return
+    const next = Math.min(goal, deeds[deed] + by)
+    setGame({ deeds: { ...deeds, [deed]: next } })
+    if (next < goal) return
+    setGame({ dna: dna + 6 + layer * 2 })
+    remark('deed', deed)
+    announce('deed', deed)
+    play('deed')
+    this.tryRise()
+  }
+
+  private tryRise() {
+    const { layer, growth, deeds } = getGame()
+    const done = DEEDS.filter((deed) => deeds[deed] >= deedGoal(layer, deed)).length
+    if (!this.rising && growth >= LAYERS[layer].need && done >= DEEDS_NEEDED) this.startRise()
   }
 
   /** Moves the world on by real time, in small fixed steps. */
@@ -320,7 +369,7 @@ export class Sim {
   step() {
     this.time += STEP
     this.dashing = Math.max(0, this.dashing - STEP)
-    this.dashReady = Math.min(1, this.dashReady + (STEP / 1.5) * this.player.stats.dash)
+    this.dashReady = Math.min(1, this.dashReady + (STEP / 1.5) * this.player.stats.dash * boostsOf(getGame()).dash)
     this.cloudReady = Math.min(1, this.cloudReady + STEP / 7)
     this.shake = Math.max(0, this.shake - STEP * 2.2)
     if (this.rising) this.rise()
@@ -334,6 +383,8 @@ export class Sim {
     }
     this.feed()
     this.wonders.step(this, STEP)
+    this.tides.step(this, STEP)
+    this.settle()
     this.reel()
     this.choke()
     this.observe()
@@ -372,7 +423,8 @@ export class Sim {
 
     const stunned = this.time < cell.stunUntil
     const zoom = isPlayer && this.time < this.zoomUntil ? 1.35 : 1
-    const pace = isPlayer ? (this.dashing > 0 ? 2.5 : 1) : cell.habit === 'ally' ? 1.15 : 0.62 * cell.quick
+    const boosts = boostsOf(getGame())
+    const pace = isPlayer ? (this.dashing > 0 ? 2.5 + 0.45 * Math.min(2, cell.stats.jet) : 1) * boosts.speed : cell.habit === 'ally' ? 1.15 : 0.62 * cell.quick
     // Floats help on the way up. Viruses hanging on slow you down.
     const lift = Math.sin(cell.heading) * cell.stats.lift * 0.45
     const load = isPlayer ? Math.max(0.55, 1 - this.wonders.gripping * 0.06) : 1
@@ -381,7 +433,7 @@ export class Sim {
     cell.speed += (target - cell.speed) * 0.2
     const knock = cell.body.linvel()
     const keep = cell.hurt > 0.5 ? 0.85 : 0.1
-    const flow = this.wonders.flow(cell.x, cell.y, this.time)
+    const flow = isPlayer && this.resting ? { x: 0, y: 0 } : this.wonders.flow(cell.x, cell.y, this.time)
     cell.body.setLinvel({
       x: (Math.cos(cell.heading) * cell.speed + flow.x) * (1 - keep) + knock.x * keep,
       y: (Math.sin(cell.heading) * cell.speed + flow.y) * (1 - keep) + knock.y * keep,
@@ -391,9 +443,24 @@ export class Sim {
     cell.body.setRotation({ x: 0, y: 0, z: Math.sin(half), w: Math.cos(half) }, true)
 
     cell.hurt = Math.max(0, cell.hurt - STEP * 2.6)
-    if (this.time < cell.venomUntil) this.drain(cell, cell.venom * STEP, cell.venomBy)
+    if (this.time < cell.venomUntil) this.drain(cell, cell.venom * STEP * (isPlayer ? boosts.sickness : 1), cell.venomBy)
     const bright = getGame().layer * 0.25
-    if (!cell.dead) cell.health = Math.min(this.maxHealth(cell), cell.health + (cell.stats.heal * 0.6 + cell.stats.light * bright) * STEP)
+    const rest = isPlayer && this.resting ? 2 + 3 * cell.stats.grip : 0
+    if (!cell.dead) cell.health = Math.min(this.maxHealth(cell), cell.health + (cell.stats.heal * 0.6 + cell.stats.light * bright + rest) * STEP)
+  }
+
+  /** With a sucker, a player that slows down beside a rock holds on to it. Green guests grow by themselves. */
+  private settle() {
+    const { player } = this
+    const still = Math.hypot(this.steer.x, this.steer.y) < 0.45
+    this.resting = !player.dead && player.stats.grip > 0 && still && this.rocks.some((rock) => this.gap(player, rock.x, rock.y) < rock.size * 0.86 + 0.45)
+    const { green } = boostsOf(getGame())
+    if (!green) return
+    this.greenRest += STEP * green * (0.6 + getGame().layer * 0.2)
+    if (this.greenRest > 0.5) {
+      this.greenRest = 0
+      this.grow(0.5)
+    }
   }
 
   /** Slow harm with no knockback: poison, viruses and burning light. */
@@ -453,7 +520,8 @@ export class Sim {
 
   /** Stay near a new species for a moment to study it. */
   private observe() {
-    const { studied } = getGame()
+    const game = getGame()
+    const { studied } = game
     const { player } = this
     let nearest: Cell | null = null
     let best = 3.4 + player.stats.sight * 0.35
@@ -470,14 +538,16 @@ export class Sim {
       return
     }
     if (this.study?.cell !== nearest) this.study = { cell: nearest, done: 0 }
-    this.study.done += STEP * (0.35 + 0.1 * player.stats.sight)
+    this.study.done += STEP * (0.35 + 0.1 * player.stats.sight) * boostsOf(game).studySpeed
     if (this.study.done >= 1) this.learn(nearest.species)
   }
 
   private learn(species: number) {
     const game = getGame()
     if (game.mode !== 'play' || species < 0 || game.studied.includes(species)) return
-    setGame({ studied: [...game.studied, species], dna: game.dna + 3 })
+    setGame({ studied: [...game.studied, species], dna: game.dna + 3 * boostsOf(game).studyPay })
+    count('study')
+    this.achieve('study')
     announce('species', String(species))
     play('scan')
     this.study = null
@@ -510,20 +580,25 @@ export class Sim {
     if (this.time > cell.calmUntil) {
       const sight = 2.4 + cell.stats.sight * 0.9
       let best: Cell | null = null
+      let chase = false
       let nearest = sight
+      const boosts = boostsOf(getGame())
       for (const other of this.cells) {
         if (other === cell || other.dead) continue
-        const distance = Math.hypot(other.x - cell.x, other.y - cell.y) / (other === this.player ? (1 + other.stats.lure * 0.25) * (hasTrait('quiet') ? 0.6 : 1) : 1)
-        const prey = cell.habit === 'hunter' && other.scale < cell.scale * 1.15 && other.design !== cell.design
-        const threat = other.stats.bite > 5 && other.habit !== 'ally' && other.scale > cell.scale * 1.15 && other.habit !== 'grazer'
+        const distance = Math.hypot(other.x - cell.x, other.y - cell.y) / (other === this.player ? (1 + other.stats.lure * 0.25) * (hasTrait('quiet') ? 0.6 : 1) * boosts.seen * (this.resting ? 0.3 : 1) : 1)
+        // Horns and bluffing make the player look bigger than it is.
+        const size = other === this.player ? other.scale * other.stats.bulk * boosts.bulk : other.scale
+        const prey = cell.habit === 'hunter' && size < cell.scale * 1.15 && other.design !== cell.design
+        const threat = other.stats.bite > 5 && other.habit !== 'ally' && size > cell.scale * 1.15 && other.habit !== 'grazer'
         if ((prey || threat) && distance < nearest) {
           best = other
           nearest = distance
+          chase = prey
         }
       }
       if (best) {
         cell.focus = best
-        cell.mood = cell.habit === 'hunter' && best.scale < cell.scale * 1.15 ? 'chase' : 'flee'
+        cell.mood = chase ? 'chase' : 'flee'
         cell.thinkAt = this.time + (cell.mood === 'chase' ? 5 : 2.5)
         return
       }
@@ -542,6 +617,7 @@ export class Sim {
       f.y += (f.vy + flow.y * 0.8) * STEP
       f.vx *= 0.985
       f.vy *= 0.985
+      if (f.sinks) f.vy += (-1.1 - f.vy) * 0.05
     }
     for (const cell of this.cells) {
       if (cell.dead) continue
@@ -560,7 +636,11 @@ export class Sim {
             f.vy += (dy + dx * (pull > 0.5 ? 0.7 : 0)) * strength
           }
           if (distance > reach) return true
-          if (cell === this.player) this.nourish(1, f.kind === 'meat' ? 0.24 : 0.17, f.x, f.y)
+          if (cell === this.player) {
+            count(f.kind)
+            if (f.warm) this.achieve('wonder')
+            this.nourish(f.kind === 'plant' ? boostsOf(getGame()).plants : 1, f.kind === 'meat' ? 0.2 : 0.13, f.x, f.y)
+          }
           else if (cell.habit === 'ally') this.nourish(0.5, 0.1, f.x, f.y)
           return false
         })
@@ -570,12 +650,13 @@ export class Sim {
 
   nourish(growth: number, dna: number, x: number, y: number) {
     const gut = hasTrait('gut')
-    this.player.health = Math.min(this.maxHealth(this.player), this.player.health + (gut ? 5 : 2.5))
+    this.player.health = Math.min(this.maxHealth(this.player), this.player.health + (gut ? 5 : 2.5) * boostsOf(getGame()).mealHeal)
     this.pop('eat', x, y)
     play('eat')
     if (this.rising || getGame().mode !== 'play') return
-    setGame({ dna: getGame().dna + dna * this.player.stats.thrift })
-    this.grow(growth * (gut ? 1.15 : 1))
+    if (hasTrait('rush')) this.zoomUntil = Math.max(this.zoomUntil, this.time + 0.6)
+    setGame({ dna: getGame().dna + dna * this.player.stats.thrift * boostsOf(getGame()).dna })
+    this.grow(growth * (gut ? 1.15 : 1) * boostsOf(getGame()).growth)
   }
 
   grow(amount: number) {
@@ -585,14 +666,14 @@ export class Sim {
     const next = Math.min(need, growth + amount)
     setGame({ growth: next })
     // Mutations are random, but they come along as you grow.
-    if (mutations < 2 && next > need * (mutations ? 0.72 : 0.28)) {
+    if (mutations < 2 + boostsOf(getGame()).mutations && next > need * [0.28, 0.6, 0.85][mutations]) {
       const id = mutate()
       if (id) {
         announce('mutation', id)
         play('gene')
       }
     }
-    if (next >= need) this.startRise()
+    this.tryRise()
   }
 
   private fight() {
@@ -609,7 +690,8 @@ export class Sim {
             if (!mouth.meat || this.gap(b, at.x, at.y) > mouth.reach * a.scale) continue
             const swallowed = b.scale < a.scale * 0.5 && b.habit !== 'player'
             const ratio = Math.min(2, a.scale / b.scale)
-            const dealt = swallowed ? 999 : mouth.bite * ratio * a.fierce
+            const mine = a === this.player ? boostsOf(getGame()).bite * (hasTrait('rage') && a.health < this.maxHealth(a) * 0.35 ? 1.8 : 1) : 1
+            const dealt = swallowed ? 999 : mouth.bite * ratio * a.fierce * mine
             a.biteAt = this.time + 0.5
             a.health = Math.min(this.maxHealth(a), a.health + Math.min(dealt, 30) * mouth.leech)
             if (a === this.player) a.focus = b
@@ -629,7 +711,7 @@ export class Sim {
 
   private damage(cell: Cell, amount: number, by: Cell, effects?: Effects) {
     if (cell.dead) return
-    cell.health -= amount / (1 + cell.stats.guard)
+    cell.health -= (amount / (1 + cell.stats.guard)) * (cell === this.player ? boostsOf(getGame()).hurt : 1)
     cell.hurt = 1
     if (effects) {
       this.poison(cell, effects.venom, by)
@@ -665,14 +747,24 @@ export class Sim {
   private kill(cell: Cell, by: Cell) {
     cell.dead = true
     this.pop('burst', cell.x, cell.y, cell.scale * 2)
-    const chunks = Math.round(2 + cell.scale * 5)
+    const ours = by.habit === 'player' || by.habit === 'ally'
+    const chunks = Math.round((2 + cell.scale * 5) * (ours ? boostsOf(getGame()).chunks : 1))
     for (let i = 0; i < chunks; i++) this.drop('meat', cell.x + between(-0.3, 0.3), cell.y + between(-0.3, 0.3), 1.6)
     if (cell === this.player) {
       this.respawn = 1.6
-      setGame({ growth: Math.floor(getGame().growth * 0.85) })
-    } else if (by.habit === 'player' || by.habit === 'ally') {
-      const worth = cell.elite ? 15 : Math.max(0.5, Math.min(5, (cell.scale / this.player.scale) * 2.6 - 0.4))
-      setGame({ dna: getGame().dna + worth })
+      setGame({ growth: Math.floor(getGame().growth * 0.9) })
+      count('death')
+      remark('death')
+    } else if (ours) {
+      const worth = cell.elite ? 14 : Math.max(0.4, Math.min(4, (cell.scale / this.player.scale) * 2.2 - 0.4))
+      const double = this.tides.is('hunt') && cell.habit === 'hunter' ? 2 : 1
+      setGame({ dna: getGame().dna + worth * double * boostsOf(getGame()).prize })
+      count('kill')
+      if (cell.elite) {
+        count('giant')
+        remark('giant', String(cell.species))
+        this.achieve('giant')
+      }
       this.learn(cell.species)
       this.shake = Math.max(this.shake, cell.elite ? 1 : 0.3)
       this.grow(cell.elite ? 6 : 0)
@@ -721,7 +813,7 @@ export class Sim {
   private rise() {
     const step = STEP / RISE_SECONDS
     this.rising += step
-    const final = getGame().growth >= LAYERS[LAYERS.length - 1].need
+    const final = getGame().layer === LAYERS.length - 1 && getGame().growth >= LAYERS[LAYERS.length - 1].need
     if (!final) {
       const f = RISE_SCALE ** step
       const { x, y } = this.player
@@ -754,7 +846,8 @@ export class Sim {
     }
     if (this.rising >= 1) {
       this.rising = 0
-      if (final) setGame({ mode: 'end' })
+      if (final) finish()
+      else if (pendingTurn(getGame())) setGame({ mode: 'life' })
     }
   }
 

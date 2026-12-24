@@ -115,6 +115,15 @@ void main() {
       vec3 q = vRest * 8.0;
       n = normalize(n + (vec3(noise(q), noise(q + 17.0), noise(q + 31.0)) - 0.5) * 0.75);
     }
+    if (uSkin == 4) { // Chalk: overlapping round plates.
+      vec2 c = cells(vRest * 3.4);
+      vec3 to = hash(pane + 9.0) - 0.5;
+      n = normalize(n + to * 0.4 * smoothstep(0.55, 0.2, c.x));
+    }
+    if (uSkin == 5) { // Velvet: a soft nap.
+      vec3 q = vRest * vec3(16.0, 26.0, 26.0);
+      n = normalize(n + (vec3(noise(q), noise(q + 17.0), noise(q + 31.0)) - 0.5) * 0.9);
+    }
     if (uSkin == 3) { // Glass: flat facets.
       cells(vRest * 4.6);
       vec3 f = hash(pane + 3.0);
@@ -130,7 +139,7 @@ void main() {
     float under = smoothstep(0.1, -0.75, vRestNormal.y + 0.18 * noise(vRest * 4.0));
     color = mix(mix(uBase, uBelly, under), uSecond, mark);
     vec3 ray = normalize(vRay);
-    float sheer = uClear * (uSkin == 1 ? 0.55 : uSkin == 3 ? 1.15 : 1.0);
+    float sheer = uClear * (uSkin == 1 || uSkin == 4 ? 0.5 : uSkin == 5 ? 0.7 : uSkin == 3 ? 1.15 : 1.0);
     for (int i = 0; i < 4; i++) {
       if (uInside[i] < 0) continue;
       float seen = inner(ray, uCore[i], uInside[i], float(i) * 2.0);
@@ -144,6 +153,19 @@ void main() {
       gloss = 90.0; shiny = 1.0;
       vec3 film = 0.5 + 0.5 * cos(6.283 * (facing * 1.3 + noise(vRest * 1.6 + uTime * 0.15) + vec3(0.0, 0.33, 0.67)));
       color = mix(color, film, 0.16 + 0.3 * rim);
+    }
+    if (uSkin == 4) {
+      float d = cells(vRest * 3.4).x;
+      float rib = 0.5 + 0.5 * sin(d * 60.0);
+      float plate = smoothstep(0.52, 0.46, d);
+      color = mix(color * 0.62, mix(color, vec3(0.98, 0.95, 0.88), 0.55 + 0.16 * rib), plate);
+      color = mix(color, color * 0.6, smoothstep(0.16, 0.12, d) * 0.6);
+      gloss = 16.0; shiny = 0.2; emit *= 0.4;
+    }
+    if (uSkin == 5) {
+      float nap = noise(vRest * vec3(16.0, 26.0, 26.0));
+      color *= 0.82 + 0.36 * nap;
+      gloss = 6.0; shiny = 0.1; extraRim = 0.75;
     }
     if (uSkin == 3) {
       vec2 c = cells(vRest * 4.6);

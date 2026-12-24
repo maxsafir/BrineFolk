@@ -15,6 +15,9 @@ export const TRAITS = {
   memory: { name: 'Virus memory', fact: 'Like CRISPR: viruses barely hurt' },
   room1: { name: 'More energy', fact: 'Room for more parts' },
   room2: { name: 'Even more energy', fact: 'Room for many more parts' },
+  seat: { name: 'Open door', fact: 'Room for a third partner' },
+  rage: { name: 'Cornered', fact: 'Badly hurt? You bite much harder' },
+  rush: { name: 'Sugar rush', fact: 'Every meal gives a burst of speed' },
   twin1: { name: 'Daughter cell', fact: 'A small copy of you fights along' },
   twin2: { name: 'Second daughter', fact: 'Staying together is how bodies began' },
 } as const
@@ -53,7 +56,7 @@ export const TREE: TreeNode[] = [
   node('feed', 'gene', 'leech', 'snapper', 38, 73, 2),
   node('feed', 'part', 'lasso', 'vortex', 38, 97, 2),
   node('feed', 'trait', 'gut', 'vortex', 30, 121, 2),
-  node('feed', 'gene', 'venom', 'siphon', 58, 58, 3),
+  node('feed', 'gene', 'venom', 'siphon', 58, 63, 3),
   node('feed', 'inside', 'core', 'gut', 54, 110, 3),
 
   node('move', 'part', 'fuzz', 'whip', 12, 248, 1),
@@ -73,7 +76,7 @@ export const TREE: TreeNode[] = [
   node('fight', 'gene', 'crust', 'plate', 26, 169, 2),
   node('fight', 'skin', 'hide', 'plate', 32, 193, 2),
   node('fight', 'trait', 'memory', 'crust', 38, 186, 3),
-  node('fight', 'skin', 'glass', 'hide', 66, 212, 3),
+  node('fight', 'skin', 'glass', 'hide', 66, 201, 3),
 
   node('live', 'gene', 'boost', 'eye', 24, 20, 1),
   node('live', 'part', 'lantern', 'eye', 16, 340, 1),
@@ -87,6 +90,18 @@ export const TREE: TreeNode[] = [
   node('live', 'trait', 'room2', 'room1', 60, 20, 3),
   node('live', 'trait', 'twin1', 'store', 68, 38, 3),
   node('live', 'trait', 'twin2', 'twin1', 96, 30, 4),
+
+  node('move', 'part', 'sucker', 'whip', 16, 273, 1),
+  node('move', 'part', 'jet', 'power', 46, 266, 3),
+  node('move', 'skin', 'velvet', 'stone', 44, 283, 3),
+  node('move', 'trait', 'rush', 'slick', 62, 243, 4),
+  node('fight', 'part', 'horn', 'plate', 30, 219, 2),
+  node('fight', 'skin', 'chalk', 'horn', 58, 219, 3),
+  node('fight', 'trait', 'rage', 'shock', 64, 158, 4),
+  node('live', 'part', 'feeler', 'eye', 14, 0, 1),
+  node('live', 'gene', 'regrow', 'store', 48, 50, 3),
+  node('feed', 'gene', 'lean', 'gut', 44, 124, 3),
+  node('feed', 'trait', 'seat', 'core', 60, 106, 4),
 ]
 
 export const STARTERS = ['eye', 'rasp', 'whip', 'jelly']

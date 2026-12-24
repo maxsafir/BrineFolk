@@ -319,6 +319,85 @@ const FORMS: Record<PartType, Forms> = {
       })
     }],
   ],
+  horn: [
+    ['Long horn', (m) => {
+      m.ball([0, 0, 0], [0.2, 0.1, 0.2], second)
+      m.tube([[0, 0, 0], [0.04, 0.4, 0], [-0.08, 0.8, 0], [-0.34, 1.16, 0]], (s) => 0.15 * (1 - s) ** 0.8, (s) => (Math.sin(s * 34) > 0.55 ? base : second), 0, undefined, 0, 30)
+    }],
+    ['Antlers', (m) => {
+      m.ball([0, 0, 0], [0.18, 0.1, 0.18], second)
+      m.tube([[0, 0, 0], [0.05, 0.45, 0], [-0.2, 0.95, 0]], taper(0.12, 0.02), second, 0, undefined, 0, 16)
+      m.tube([[0.04, 0.34, 0], [0.26, 0.6, 0.02], [0.34, 0.95, 0]], taper(0.085, 0.012), white, 0, undefined, 0, 12)
+      m.tube([[-0.02, 0.62, 0], [-0.24, 0.66, 0.03], [-0.46, 0.86, 0]], taper(0.07, 0.012), white, 0, undefined, 0, 12)
+    }],
+    ['Crown', (m) => {
+      m.ball([0, 0, 0], [0.3, 0.12, 0.3], second)
+      ringOf(6, (a) => m.tube([[Math.cos(a) * 0.2, 0.03, Math.sin(a) * 0.2], [Math.cos(a) * 0.34, 0.34, Math.sin(a) * 0.34], [Math.cos(a) * 0.3, 0.68, Math.sin(a) * 0.3]], taper(0.085, 0.008), (s) => (s > 0.55 ? white : second), 0, undefined, 0, 10))
+    }],
+  ],
+  sucker: [
+    ['Cup', (m) => {
+      m.tube([[0, 0, 0], [0, 0.1, 0], [0, 0.2, 0]], () => 0.15, second, 0, undefined, 0, 6)
+      lips(m, 0.25, 0.26, 0.085)
+      ringOf(12, (a) => m.ball([Math.cos(a) * 0.25, 0.35, Math.sin(a) * 0.25], 0.03, glow))
+    }],
+    ['Foot', (m) => {
+      m.tube([[0, 0, 0], [0.08, 0.25, 0], [-0.04, 0.5, 0], [0, 0.72, 0]], (s) => 0.12 - 0.04 * Math.sin(s * Math.PI), second, 0.05)
+      m.ball([0, 0.76, 0], [0.32, 0.09, 0.32], second, 0.05, 3)
+      m.ball([0, 0.82, 0], [0.25, 0.06, 0.25], flesh, 0.05, 3)
+    }],
+    ['Pads', (m) => {
+      m.ball([0, 0, 0], [0.26, 0.12, 0.26], second)
+      ringOf(5, (a) => {
+        m.ball([Math.cos(a) * 0.25, 0.13, Math.sin(a) * 0.25], [0.14, 0.1, 0.14], second)
+        m.ball([Math.cos(a) * 0.27, 0.21, Math.sin(a) * 0.27], [0.1, 0.04, 0.1], flesh)
+      })
+      m.ball([0, 0.17, 0], [0.12, 0.08, 0.12], glow)
+    }],
+  ],
+  jet: [
+    ['Nozzle', (m) => {
+      m.grid(16, 20, (u, w) => {
+        const r = 0.24 - 0.13 * Math.sin(u * Math.PI * 0.9) + 0.08 * u ** 4
+        return new Vector3(Math.cos(w * TAU) * r, u * 0.62 - 0.04, Math.sin(w * TAU) * r)
+      }, (u) => (u > 0.88 ? glow : Math.sin(u * 30) > 0.5 ? base : second))
+      m.ball([0, 0.5, 0], [0.11, 0.04, 0.11], dark)
+    }],
+    ['Twin jets', (m) => {
+      m.ball([0, 0, 0], [0.32, 0.16, 0.2], second)
+      for (const x of [-0.17, 0.17]) {
+        m.tube([[x * 0.7, 0, 0], [x, 0.26, 0], [x * 1.35, 0.52, 0]], (s) => 0.14 - 0.05 * Math.sin(s * Math.PI), (s) => (s > 0.86 ? glow : second), 0, undefined, 0, 12)
+        m.ball([x * 1.36, 0.53, 0], [0.085, 0.03, 0.085], dark)
+      }
+    }],
+    ['Bell', (m) => {
+      m.grid(14, 36, (u, w) => {
+        const a = w * TAU
+        const r = (0.1 + 0.36 * Math.sin(u * 1.7)) * (1 + 0.09 * u * Math.sin(a * 8))
+        return new Vector3(Math.cos(a) * r, u * 0.56 - 0.03, Math.sin(a) * r)
+      }, (u, w) => (u > 0.9 ? glow : Math.sin(w * TAU * 8) > 0.4 ? base : second), { sway: (u, w) => [new Vector3(Math.cos(w * TAU), 0, Math.sin(w * TAU)).multiplyScalar(0.07 * u), u * 2] })
+    }],
+  ],
+  feeler: [
+    ['Antenna', (m) => {
+      m.ball([0, 0, 0], [0.12, 0.08, 0.12], second)
+      m.tube([[0, 0, 0], [0.12, 0.45, 0], [0.36, 0.85, 0], [0.42, 1.2, 0]], taper(0.045, 0.02), second, 0.12, undefined, 0, 24)
+      m.ball([0.42, 1.24, 0], 0.085, glow, 0.12, 3.4)
+    }],
+    ['Whiskers', (m) => {
+      m.ball([0, 0, 0], [0.18, 0.1, 0.18], second)
+      ringOf(7, (a, i) => m.tube([[Math.cos(a) * 0.08, 0.04, Math.sin(a) * 0.08], [Math.cos(a) * 0.3, 0.6, Math.sin(a) * 0.3], [Math.cos(a) * 0.62, 1.05, Math.sin(a) * 0.62]], taper(0.026, 0.008), (s) => (s > 0.8 ? glow : white), 0.12, [Math.cos(a), 0, Math.sin(a)], i, 12))
+    }],
+    ['Comb', (m) => {
+      m.tube([[0, 0, 0], [0.1, 0.4, 0], [0.36, 0.72, 0], [0.7, 0.86, 0]], taper(0.06, 0.02), second, 0.08, undefined, 0, 16)
+      for (let i = 1; i < 9; i++) {
+        const s = i / 9
+        const x = 0.02 + 0.68 * s ** 1.35
+        const y = 0.12 + 0.76 * Math.sin(s * 1.45)
+        for (const z of [-1, 1]) m.tube([[x, y, 0], [x + 0.05, y + 0.12, z * 0.14], [x + 0.13, y + 0.16, z * 0.27]], taper(0.022, 0.007), glow, 0.08, undefined, s * 3.4, 5)
+      }
+    }],
+  ],
 }
 
 /** Marks that a gene leaves around the foot of its part. Second-slot areas take the gene's color. */
@@ -345,6 +424,17 @@ const MARKS: Record<GeneType, (m: Mesher) => void> = {
     m.tube([[Math.cos(a) * 0.25, 0, Math.sin(a) * 0.25], [Math.cos(a) * 0.32, 0.2, Math.sin(a) * 0.32]], taper(0.03, 0.02), white, 0, undefined, 0, 4)
     m.ball([Math.cos(a) * 0.33, 0.26, Math.sin(a) * 0.33], 0.075, second, 0.02, i * 2)
   }),
+  regrow: (m) => ringOf(4, (a, i) => {
+    m.tube([[Math.cos(a) * 0.22, 0, Math.sin(a) * 0.22], [Math.cos(a) * 0.36, 0.13, Math.sin(a) * 0.36], [Math.cos(a) * 0.34, 0.3, Math.sin(a) * 0.34]], (s) => 0.075 * Math.sin(Math.min(1, s * 1.02) * Math.PI) + 0.008, second, 0.03, [0, 1, 0], i, 10)
+  }),
+  lean: (m) => {
+    for (const h of [0.03, 0.12]) {
+      m.grid(24, 6, (u, w) => {
+        const r = 0.3 - h * 0.4 + Math.cos(w * TAU) * 0.022
+        return new Vector3(Math.cos(u * TAU) * r, h + Math.sin(w * TAU) * 0.022, Math.sin(u * TAU) * r)
+      }, second)
+    }
+  },
 }
 
 const marks = new Map<GeneType, Mesher>()
