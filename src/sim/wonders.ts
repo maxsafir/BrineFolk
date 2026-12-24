@@ -2,7 +2,7 @@ import { play } from '../game/audio'
 import { boostsOf } from '../game/boosts'
 import { getGame, hasTrait } from '../game/store'
 import { LAYERS } from './layers'
-import type { Cell, Sim } from './sim'
+import type { Cell, Place, Sim } from './sim'
 
 /** The one special rule of each layer. */
 export interface Spark {
@@ -21,6 +21,7 @@ export interface Virus {
   /** Where it holds on, as an angle around the player and a distance. */
   grip: { angle: number; distance: number } | null
   since: number
+  was?: Place
 }
 
 const SPARKS = 7

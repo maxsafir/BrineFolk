@@ -14,8 +14,8 @@ export interface Entry {
 export const PARTS: Record<PartType, Entry> = {
   rasp: { name: 'Plant mouth', cost: 14, fact: 'Eats plants' },
   snapper: { name: 'Meat mouth', cost: 24, fact: 'Bites creatures and eats meat' },
-  siphon: { name: 'Drinking mouth', cost: 30, fact: 'Eats both, and drinks from living prey' },
-  vortex: { name: 'Whirl mouth', cost: 30, fact: 'Spins water to pull plants in, like Vorticella' },
+  siphon: { name: 'Drinking mouth', cost: 30, fact: 'Sucks in what is ahead, and holds on to prey. Dash to let go' },
+  vortex: { name: 'Whirl mouth', cost: 30, fact: 'Spins water to draw in plants from all around' },
   whip: { name: 'Tail', cost: 18, fact: 'Pushes best pointing straight back' },
   fuzz: { name: 'Hairs', cost: 14, fact: 'Quick turns from many tiny oars' },
   frill: { name: 'Fin', cost: 20, fact: 'Steady turns and longer dashes' },

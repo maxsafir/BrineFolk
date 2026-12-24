@@ -165,7 +165,8 @@ function Viruses() {
     if (!mesh.current) return
     const sim = getSim()
     sim.wonders.viruses.forEach((v, i) => {
-      helper.position.set(v.x, v.y, 0.35)
+      const place = sim.seen(v)
+      helper.position.set(place.x, place.y, 0.35)
       helper.rotation.set(0, sim.time * (v.grip ? 0 : 0.8) + v.id, 0)
       helper.rotation.order = 'ZYX'
       helper.rotation.z = v.angle + Math.PI
@@ -275,7 +276,8 @@ function StudyRing() {
     const { study } = getSim()
     mesh.current.visible = !!study && !getSim().calls.duet && getGame().mode === 'play'
     if (!study) return
-    mesh.current.position.set(study.cell.x, study.cell.y, 1)
+    const place = getSim().seen(study.cell)
+    mesh.current.position.set(place.x, place.y, 1)
     mesh.current.scale.setScalar(study.cell.scale * 1.5 + 0.35)
     material.uniforms.uDone.value = study.done
   })
@@ -317,7 +319,8 @@ function DuetRing() {
     const { duet } = getSim().calls
     mesh.current.visible = !!duet && getGame().mode === 'play'
     if (!duet) return
-    mesh.current.position.set(duet.cell.x, duet.cell.y, 1.1)
+    const place = getSim().seen(duet.cell)
+    mesh.current.position.set(place.x, place.y, 1.1)
     mesh.current.scale.setScalar(Math.max(1.7, duet.cell.scale * 3))
     material.uniforms.uRing.value = duet.ring
     material.uniforms.uHits.value = duet.hits
@@ -326,6 +329,69 @@ function DuetRing() {
     <mesh ref={mesh} material={material} renderOrder={6} visible={false}>
       <circleGeometry args={[1, 64]} />
     </mesh>
+  )
+}
+
+const DRAFTS = 18
+
+/** Pen strokes that flow into a sucking mouth. They show how far it reaches, and grow bolder when it catches something. */
+function MouthCurrent() {
+  const mesh = useRef<InstancedMesh>(null)
+  const helper = useMemo(() => new Object3D(), [])
+  const seeds = useMemo(() => Array.from({ length: DRAFTS }, (_, i) => ({ from: (i * 0.618) % 1, wait: (i * 0.377) % 1 })), [])
+  const flow = useRef({ time: 0, power: 0 })
+  const material = useMemo(
+    () =>
+      new ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: { uPower: { value: 0 } },
+        vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `uniform float uPower; varying vec2 vUv; void main() { float w = sin(vUv.x * 3.1416) * 0.5; float d = abs(vUv.y - 0.5);
+          if (d > w) discard;
+          gl_FragColor = vec4(d > w - 0.2 ? vec3(0.05, 0.02, 0.04) : vec3(0.97, 0.92, 0.8), 0.45 + 0.5 * uPower);
+          #include <colorspace_fragment>
+          }`,
+      }),
+    [],
+  )
+  useFrame((_, delta) => {
+    if (!mesh.current) return
+    const sim = getSim()
+    const { player } = sim
+    const mouths = player.stats.mouths.filter((m) => m.pull)
+    mesh.current.visible = mouths.length > 0 && !player.dead && !sim.rising && getGame().mode === 'play'
+    if (!mesh.current.visible) return
+    const place = sim.seen(player)
+    const busy = sim.held || sim.food.some((f) => mouths.some((m) => (f.kind === 'plant' ? m.plants : m.meat) && Math.hypot(f.x - place.x, f.y - place.y) < m.pull + player.scale)) ? 1 : 0
+    flow.current.power += (busy - flow.current.power) * Math.min(1, delta * 6)
+    flow.current.time += delta * (0.45 + 0.7 * flow.current.power)
+    material.uniforms.uPower.value = flow.current.power
+    seeds.forEach(({ from, wait }, i) => {
+      const mouth = mouths[i % mouths.length]
+      const run = (flow.current.time + wait) % 1
+      const reach = mouth.pull + mouth.reach * player.scale
+      const away = 0.12 + reach * (1 - run) ** 1.3
+      const c = Math.cos(place.heading)
+      const s = Math.sin(place.heading)
+      const side = mouth.y * Math.sign(player.up || 1)
+      const x = place.x + (mouth.x * c - side * s) * player.scale
+      const y = place.y + (mouth.x * s + side * c) * player.scale
+      // A drinking mouth draws from ahead. A whirl mouth spins water in from all around.
+      const angle = mouth.sips ? place.heading + (from - 0.5) * 1.9 : from * Math.PI * 2 - run * 2.6
+      helper.position.set(x + Math.cos(angle) * away, y + Math.sin(angle) * away, 0.45)
+      helper.rotation.z = angle + (mouth.sips ? 0 : 0.75 * (1 - run))
+      const fade = Math.sin(run * Math.PI)
+      helper.scale.set(fade * (0.42 + 0.2 * run), fade * 0.12, 1)
+      helper.updateMatrix()
+      mesh.current!.setMatrixAt(i, helper.matrix)
+    })
+    mesh.current.instanceMatrix.needsUpdate = true
+  })
+  return (
+    <instancedMesh ref={mesh} args={[undefined, undefined, DRAFTS]} material={material} frustumCulled={false}>
+      <planeGeometry args={[1, 1]} />
+    </instancedMesh>
   )
 }
 
@@ -341,6 +407,7 @@ export function WondersView() {
       <Clouds />
       <StudyRing />
       <DuetRing />
+      <MouthCurrent />
     </>
   )
 }

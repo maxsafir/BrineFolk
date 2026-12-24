@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { Matrix4, Quaternion, Vector3, type Group } from 'three'
 import { starterDesign, type PartType } from '../creature/design'
-import { creatureMaterial, inkOf } from '../creature/material'
+import { creatureMaterial, inkOf, paddle } from '../creature/material'
 import { Mesher, SLOT, type V3 } from '../creature/mesher'
 import { partShape } from '../creature/parts'
 import { SPECIES } from '../sim/layers'
@@ -60,7 +60,7 @@ export function Wordmark() {
   }, [])
   useEffect(() => () => letters.forEach(({ material, geometry }) => { material.dispose(); geometry.dispose() }), [letters])
 
-  useFrame(({ clock, camera, size, pointer }) => {
+  useFrame(({ clock, camera, size, pointer }, delta) => {
     if (!group.current) return
     const time = clock.elapsedTime
     const high = 2 * 7 * Math.tan((20 / 180) * Math.PI)
@@ -72,6 +72,7 @@ export function Wordmark() {
       child.position.set(letters[i].at, Math.sin(time * 1.1 + i * 0.8) * 0.06, 0)
       child.rotation.set(0.05, -0.12 + pointer.x * 0.18, Math.sin(time * 0.8 + i * 1.3) * 0.045)
       letters[i].material.uniforms.uSwim.value = 0.05
+      paddle(letters[i].material, delta)
       letters[i].material.uniforms.uLook.value.set(pointer.x * 1.6 - (letters[i].at / WIDTH) * 2, pointer.y * 1.4 - 0.6, 1.2)
     })
   })

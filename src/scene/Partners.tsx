@@ -92,7 +92,8 @@ export function GuestView() {
     group.current.visible = !!now
     if (!now) return
     halo.uniforms.uColor.value.set(PARTNERS[now.kind].color)
-    group.current.position.set(now.x, now.y, 0.2)
+    const place = getSim().seen(now)
+    group.current.position.set(place.x, place.y, 0.2)
     group.current.children[1].rotation.set(clock.elapsedTime * 0.5, clock.elapsedTime * 0.8, 0)
   })
   return (

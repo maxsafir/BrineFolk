@@ -64,6 +64,15 @@ Four branches grow out of your creature: feeding, moving, fighting and living. T
 
 To rise, you need a full growth meter and two of three goals: study new species, beat the giant, or meet the layer's own goal. The third is optional and pays DNA like the others.
 
+## Mouths
+
+- **Plant mouth:** eats plants it touches.
+- **Meat mouth:** bites hardest, and only eats meat.
+- **Whirl mouth:** draws in plants from all around. Pen strokes in the water show how far.
+- **Drinking mouth:** sucks in any food ahead of it. On living prey it holds on for about three seconds and heals you as it drinks. Dash to let go.
+
+Food that is being drawn in moves along with you, so it never swings past.
+
 ## Giants
 
 One giant rules each layer. Each has one trick and gives it away in time. After a trick it is dizzy for a moment: it cannot bite, and hits count for more than double.
@@ -141,7 +150,8 @@ The life story (L key) stacks every evolution, partner, giant and choice in the 
 | Bacteria can store pieces of a virus's DNA and resist it afterwards. [10] | The virus memory trait. |
 | Harsh sunlight damages drifting algae, and some make sunscreens. [11] | Sunbeams burn unless you evolve sunscreen or catch light. |
 | Some algae catch food with a long thread that can coil up in milliseconds. [12] | The lasso reels in food. |
-| *Vorticella* beats a ring of hairs to draw food in on a current. [13] | The whirl mouth pulls plants toward it. |
+| *Vorticella* beats a ring of hairs to draw food in on a current. [13] | The whirl mouth draws plants in from all around. |
+| *Tokophrya*, a ciliate, catches prey on the tips of its tentacles, and the prey's insides flow through them. [34] | The drinking mouth holds on to living prey and drinks. |
 | Many microbes float with hollow gas pockets. [14] | Floats help you swim up. |
 | Glass diatom shells give strong mechanical protection. [15] | The glass skin is the toughest and heaviest. |
 | *Loxodes* senses gravity with a tiny weight inside the cell. [16] | The balance stone sharpens turns. |
@@ -214,3 +224,4 @@ The life story (L key) stacks every evolution, partner, giant and choice in the 
 31. Bolius et al., [Resurrection of a diatom after 7000 years from anoxic Baltic Sea sediment](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11742256/), 2025
 32. Alimenti et al., [Two pheromones from the Antarctic ciliate *Euplotes focardii*](https://pmc.ncbi.nlm.nih.gov/articles/PMC9229436), 2022
 33. OpenStax, [Characteristics of protists](https://openstax.org/books/biology-2e/pages/23-2-characteristics-of-protists), Biology 2e
+34. Rudzinska, [The fine structure and function of the tentacle in *Tokophrya infusionum*](https://rupress.org/jcb/article/25/3/459/16602/THE-FINE-STRUCTURE-AND-FUNCTION-OF-THE-TENTACLE-IN), 1965

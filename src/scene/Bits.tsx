@@ -60,9 +60,10 @@ function FoodKind({ kind }: { kind: 'plant' | 'meat' }) {
     let i = 0
     for (const f of sim.food) {
       if (f.kind !== kind || i >= MAX_FOOD) continue
-      helper.position.set(f.x, f.y + Math.sin(sim.time * 1.6 + f.id) * 0.06, 0)
-      helper.rotation.set(0, 0, sim.time * 0.5 + f.id)
-      helper.scale.setScalar(f.size * (1 + 0.08 * Math.sin(sim.time * 3 + f.id)))
+      const place = sim.seen(f)
+      helper.position.set(place.x, place.y + Math.sin(sim.now * 1.6 + f.id) * 0.06, 0)
+      helper.rotation.set(0, 0, sim.now * 0.5 + f.id)
+      helper.scale.setScalar(f.size * (1 + 0.08 * Math.sin(sim.now * 3 + f.id)))
       helper.updateMatrix()
       mesh.current.setMatrixAt(i++, helper.matrix)
     }
@@ -175,7 +176,8 @@ export function RockView({ rock }: { rock: Rock }) {
     material.dispose()
   }, [geometry, material])
   useFrame(() => {
-    mesh.current?.position.set(rock.x, rock.y, -0.2)
+    const place = getSim().seen(rock)
+    mesh.current?.position.set(place.x, place.y, -0.2)
     mesh.current?.scale.setScalar(rock.size)
   })
   return (

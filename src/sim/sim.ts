@@ -75,6 +75,14 @@ export interface Cell {
   shut: boolean
   /** Extra push from a giant breathing in. */
   tug: { x: number; y: number }
+  was?: Place
+}
+
+/** Where something was one step ago. The view blends from there, so motion stays even at any frame rate. */
+export interface Place {
+  x: number
+  y: number
+  heading: number
 }
 
 export interface Food {
@@ -89,6 +97,7 @@ export interface Food {
   warm?: boolean
   /** Falls slowly, like marine snow. */
   sinks?: boolean
+  was?: Place
 }
 
 export interface Rock {
@@ -174,6 +183,9 @@ export class Sim {
   private world = new RAPIER.World({ x: 0, y: 0, z: 0 })
   private ids = 1
   private rest = 0
+  /** What the player's drinking mouth holds on to. */
+  held: { cell: Cell; until: number } | null = null
+  private holdAt = 0
   private giantAt = 0
   private twinAt = 0
   private greenRest = 0
@@ -404,8 +416,40 @@ export class Sim {
     this.rest = Math.min(0.1, this.rest + seconds)
     while (this.rest >= STEP) {
       this.rest -= STEP
+      if (this.rest < STEP) this.remember()
       this.step()
     }
+  }
+
+  private remember() {
+    const { guest, passer } = this.tides
+    const keep = (thing: { x: number; y: number; heading?: number; was?: Place }) => {
+      thing.was ??= { x: 0, y: 0, heading: 0 }
+      thing.was.x = thing.x
+      thing.was.y = thing.y
+      thing.was.heading = thing.heading ?? 0
+    }
+    this.cells.forEach(keep)
+    this.food.forEach(keep)
+    this.genes.forEach(keep)
+    this.rocks.forEach(keep)
+    this.wonders.viruses.forEach(keep)
+    if (guest) keep(guest)
+    if (passer) keep(passer)
+  }
+
+  /** Where to draw something right now, between the last two steps. */
+  seen(thing: { x: number; y: number; heading?: number; was?: Place }): Place {
+    const { x, y, heading = 0, was } = thing
+    // Something that jumped, such as a cell that starts over, is simply drawn in its new place.
+    if (!was || Math.abs(x - was.x) + Math.abs(y - was.y) > 1.5) return { x, y, heading }
+    const blend = Math.min(1, this.rest / STEP)
+    return { x: was.x + (x - was.x) * blend, y: was.y + (y - was.y) * blend, heading: was.heading + wrap(heading - was.heading) * blend }
+  }
+
+  /** The time to draw, which runs evenly at any frame rate. */
+  get now() {
+    return this.time - STEP + this.rest
   }
 
   step() {
@@ -432,6 +476,7 @@ export class Sim {
     this.choke()
     this.observe()
     if (!this.rising) this.fight()
+    this.hold()
     this.collectGenes()
     this.tidy()
     this.fill()
@@ -453,12 +498,16 @@ export class Sim {
       dx = cell.goal.x - cell.x
       dy = cell.goal.y - cell.y
       effort = cell.mood === 'wander' ? 0.45 : 1
+      // Friends ease into their place beside you.
+      if (cell.habit === 'ally' && !cell.focus && !cell.sister) effort = Math.min(1, Math.hypot(dx, dy) / 1.6)
     }
 
-    if (Math.hypot(dx, dy) > 0.05) {
+    if (Math.hypot(dx, dy) > (isPlayer ? 0.05 : 0.25)) {
       const turn = wrap(Math.atan2(dy, dx) - cell.heading)
       const most = cell.stats.turn * (isPlayer ? 1.5 : 0.8) * STEP
-      cell.heading = wrap(cell.heading + Math.max(-most, Math.min(most, turn)))
+      // Turns ease out, so the body settles instead of snapping into line.
+      const ease = turn * (isPlayer ? 0.28 : 0.16)
+      cell.heading = wrap(cell.heading + Math.max(-most, Math.min(most, ease)))
       // Swim gently until facing the right way.
       effort *= 0.35 + 0.65 * Math.max(0, Math.cos(turn))
     }
@@ -679,11 +728,16 @@ export class Sim {
           const dx = at.x - f.x
           const dy = at.y - f.y
           const distance = Math.hypot(dx, dy)
-          const pull = mouth.pull && f.kind === 'plant' ? mouth.pull : 0.5
-          if (cell === this.player && distance < reach + pull) {
-            const strength = pull > 0.5 ? 0.11 : 0.5
-            f.vx += (dx - dy * (pull > 0.5 ? 0.7 : 0)) * strength
-            f.vy += (dy + dx * (pull > 0.5 ? 0.7 : 0)) * strength
+          const pull = Math.max(0.5, mouth.pull)
+          if (cell === this.player && distance < reach + pull && (!mouth.sips || this.ahead(cell, at, f))) {
+            // Food is carried along with you and drawn in faster the closer it gets, so it cannot swing past.
+            const near = 1 - distance / (reach + pull)
+            const swim = cell.body.linvel()
+            const inward = (mouth.pull ? 2.2 + 3.4 * near : 1.5 + 2 * near) / distance
+            const swirl = mouth.pull && !mouth.sips ? (1 - near) * 1.7 / distance : 0
+            const grip = 0.1 + 0.25 * near
+            f.vx += (swim.x * near + dx * inward - dy * swirl - f.vx) * grip
+            f.vy += (swim.y * near + dy * inward + dx * swirl - f.vy) * grip
           }
           if (distance > reach) return true
           cell.gulpAt = this.time
@@ -697,6 +751,43 @@ export class Sim {
         })
       }
     }
+  }
+
+  /** Whether something lies in front of a mouth. */
+  private ahead(cell: Cell, at: { x: number; y: number }, thing: { x: number; y: number }) {
+    const dx = thing.x - at.x
+    const dy = thing.y - at.y
+    return dx * Math.cos(cell.heading) + dy * Math.sin(cell.heading) > 0.45 * Math.hypot(dx, dy) - 0.15
+  }
+
+  /** A drinking mouth stays on living prey until it is empty, breaks free, or you dash away. */
+  private hold() {
+    const { held, player } = this
+    if (!held) return
+    const mouth = player.stats.mouths.find((m) => m.sips)
+    const { cell } = held
+    if (!mouth || cell.dead || player.dead || this.rising || this.dashing > 0 || this.time > held.until) {
+      this.held = null
+      this.holdAt = this.time + 0.8
+      return
+    }
+    const at = this.toWorld(player, mouth.x, mouth.y)
+    const gap = this.gap(cell, at.x, at.y)
+    if (gap > 1.1) {
+      this.held = null
+      return
+    }
+    const dx = at.x - cell.x
+    const dy = at.y - cell.y
+    const d = Math.hypot(dx, dy) || 1
+    // Big prey is hard to drag, so you are pulled along with it instead.
+    const share = Math.min(1, player.scale / cell.scale)
+    const swim = player.body.linvel()
+    const v = cell.body.linvel()
+    const draw = Math.max(-1, gap) * 9
+    cell.body.setLinvel({ x: v.x + (swim.x + (dx / d) * draw - v.x) * 0.5 * share, y: v.y + (swim.y + (dy / d) * draw - v.y) * 0.5 * share, z: 0 }, true)
+    cell.speed *= 0.9
+    if (share < 1) player.tug = { x: player.tug.x - (dx / d) * draw * (1 - share), y: player.tug.y - (dy / d) * draw * (1 - share) }
   }
 
   nourish(growth: number, dna: number, x: number, y: number) {
@@ -738,7 +829,8 @@ export class Sim {
         if (this.time > a.biteAt && (ours || a.focus === b || b.focus === a)) {
           for (const mouth of a.stats.mouths) {
             const at = this.toWorld(a, mouth.x, mouth.y)
-            if (!mouth.meat || this.gap(b, at.x, at.y) > mouth.reach * a.scale) continue
+            const holding = a === this.player && mouth.sips
+            if (!mouth.meat || this.gap(b, at.x, at.y) > mouth.reach * a.scale + (holding ? 0.14 : 0)) continue
             const swallowed = b.scale < a.scale * 0.5 && b.habit !== 'player'
             const ratio = Math.min(2, a.scale / b.scale)
             const mine = a === this.player ? boostsOf(getGame()).bite * (hasTrait('rage') && a.health < this.maxHealth(a) * 0.35 ? 1.8 : 1) : 1
@@ -746,7 +838,11 @@ export class Sim {
             a.biteAt = this.time + 0.5
             a.health = Math.min(this.maxHealth(a), a.health + Math.min(dealt, 30) * mouth.leech)
             if (a === this.player) a.focus = b
-            this.damage(b, dealt, a, mouth)
+            this.damage(b, dealt, a, mouth, !!holding)
+            if (holding) {
+              a.gulpAt = this.time
+              if (!this.held && !b.dead && this.time > this.holdAt) this.held = { cell: b, until: this.time + 3 * mouth.sips }
+            }
             if (b.stats.jolt) a.stunUntil = this.time + b.stats.jolt
             if (a === this.player) play('bite')
             break
@@ -760,7 +856,7 @@ export class Sim {
     }
   }
 
-  private damage(cell: Cell, amount: number, by: Cell, effects?: Effects) {
+  private damage(cell: Cell, amount: number, by: Cell, effects?: Effects, holding = false) {
     if (cell.dead || cell.sister) return
     if (by === this.player && getGame().friends.includes(cell.species)) {
       // Biting a friend ends the friendship with its whole kind.
@@ -779,7 +875,7 @@ export class Sim {
     const dy = cell.y - by.y
     const d = Math.hypot(dx, dy) || 1
     const push = 3.2 * Math.min(1.5, by.scale / cell.scale)
-    cell.body.setLinvel({ x: (dx / d) * push, y: (dy / d) * push, z: 0 }, true)
+    if (!holding) cell.body.setLinvel({ x: (dx / d) * push, y: (dy / d) * push, z: 0 }, true)
     this.pop('hit', cell.x - (dx / d) * 0.3, cell.y - (dy / d) * 0.3)
     if (cell === this.player) {
       play('hurt')

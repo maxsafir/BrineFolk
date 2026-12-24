@@ -4,7 +4,7 @@ import { Vector3, type Group } from 'three'
 import { creatureGeometry } from '../creature/build'
 import type { Design } from '../creature/design'
 import { heirDesign, heirGeometry } from '../creature/heir'
-import { creatureMaterial, inkOf } from '../creature/material'
+import { creatureMaterial, inkOf, paddle } from '../creature/material'
 import { Mesher, SLOT } from '../creature/mesher'
 import { play } from '../game/audio'
 import { getGame } from '../game/store'
@@ -33,8 +33,9 @@ function shell(side: number) {
 function Model({ design, geometry }: { design: Design; geometry?: ReturnType<typeof heirGeometry> }) {
   const material = useMemo(() => creatureMaterial(design), [design])
   useEffect(() => () => material.dispose(), [material])
-  useFrame(() => {
+  useFrame((_, delta) => {
     material.uniforms.uSwim.value = 0.3
+    paddle(material, delta)
   })
   const shape = geometry ?? creatureGeometry(design)
   return (

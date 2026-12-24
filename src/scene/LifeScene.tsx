@@ -2,7 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { Vector3, type Group } from 'three'
 import { heirDesign, heirGeometry } from '../creature/heir'
-import { creatureMaterial, inkOf } from '../creature/material'
+import { creatureMaterial, inkOf, paddle } from '../creature/material'
 import { centerAt, radiusAt, xAt } from '../creature/surface'
 import { AXES } from '../game/legacy'
 import { useGame } from '../game/store'
@@ -54,6 +54,7 @@ export function LifeScene() {
     table.current.rotation.set(0.14, -0.55 + Math.sin(clock.elapsedTime * 0.35) * 0.45, 0)
     table.current.scale.setScalar(Math.min(0.98, wide * 0.074) * pop.current)
     material.uniforms.uSwim.value = 0.1
+    paddle(material, delta)
     // Run a pen line from each gift to the part of the body it belongs to.
     const { body } = heir
     table.current.updateMatrixWorld()

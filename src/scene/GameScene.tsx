@@ -110,8 +110,9 @@ export function GameScene() {
     } else if (input.pointer) {
       spot.set(input.pointer.x, input.pointer.y, 0.5).unproject(camera).sub(camera.position)
       spot.multiplyScalar(-camera.position.z / spot.z).add(camera.position)
-      const dx = spot.x - player.x
-      const dy = spot.y - player.y
+      const from = sim.seen(player)
+      const dx = spot.x - from.x
+      const dy = spot.y - from.y
       const d = Math.hypot(dx, dy)
       const strength = MathUtils.smoothstep(d, 0.35, 2)
       steer.x = d ? (dx / d) * strength : 0
@@ -130,15 +131,17 @@ export function GameScene() {
     if (sim.version !== before) redraw(sim.version)
 
     const ease = 1 - Math.exp(-5 * delta)
-    camera.position.x += (player.x - camera.position.x) * ease
-    camera.position.y += (player.y - camera.position.y) * ease
+    const place = sim.seen(player)
+    camera.position.x += (place.x - camera.position.x) * ease
+    camera.position.y += (place.y - camera.position.y) * ease
     // A short shake when hits land.
     const jolt = getSettings().shake ? sim.shake ** 2 * 0.22 : 0
     camera.position.x += Math.sin(sim.time * 71) * jolt
     camera.position.y += Math.cos(sim.time * 83) * jolt
     const back = 13.5 - Math.sin(sim.rising * Math.PI) * 4.5
     camera.position.z += (back - camera.position.z) * ease
-  })
+    // Runs before everything that draws, so that the camera and the creatures always show the same moment.
+  }, -1)
 
   const sim = getSim()
   return (

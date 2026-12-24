@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { DoubleSide, Euler, Mesh, MeshBasicMaterial, Plane, Raycaster, Vector2, Vector3, type BufferGeometry, type Group } from 'three'
 import { bodyMesh, creatureGeometry, placePart } from '../creature/build'
 import { LIMITS, RINGS, type Part } from '../creature/design'
-import { creatureMaterial, dress, inkOf, insidePlace } from '../creature/material'
+import { creatureMaterial, dress, inkOf, insidePlace, paddle } from '../creature/material'
 import { partShape } from '../creature/parts'
 import { centerAt, locate, pointAt, radiusAt, xAt } from '../creature/surface'
 import { play } from '../game/audio'
@@ -224,6 +224,7 @@ export function EditorScene() {
     const fit = (tab === 'evolve' ? 0.36 : 1) * Math.min(1.25, 3.4 / getGame().design.body.length) * Math.min(1, size.width / size.height / 1.35)
     group.scale.setScalar(group.scale.x + (fit - group.scale.x) * ease)
     material.uniforms.uSwim.value = 0.12
+    paddle(material, rawDelta)
 
     // It watches the pointer, hops when it gains something and sulks when it loses it.
     const now = getGame().design.parts.length

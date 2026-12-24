@@ -2,7 +2,7 @@ import { play } from '../game/audio'
 import { PARTNERS, PARTNER_IDS, type PartnerId } from '../game/partners'
 import { getGame, setGame } from '../game/store'
 import { speciesIn } from './layers'
-import type { Sim } from './sim'
+import type { Place, Sim } from './sim'
 
 /** Now and then the whole sea changes for a little while. */
 export const TIDES = {
@@ -22,6 +22,7 @@ export interface Guest {
   y: number
   vx: number
   vy: number
+  was?: Place
 }
 
 /** The huge one that swims through. */
@@ -32,6 +33,7 @@ export interface Passer {
   at: number
   /** Set once the player has been caught or has got away. */
   done: boolean
+  was?: Place
 }
 const WARNING = 4.6
 const PASSER_SPEED = 13

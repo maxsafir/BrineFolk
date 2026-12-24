@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { Vector3, type Group } from 'three'
 import { creatureGeometry } from '../creature/build'
 import type { Design } from '../creature/design'
-import { creatureMaterial, inkOf } from '../creature/material'
+import { creatureMaterial, inkOf, paddle } from '../creature/material'
 import { getSettings } from '../game/settings'
 import { getGame } from '../game/store'
 import { giantsFor } from '../sim/layers'
@@ -21,14 +21,16 @@ export function CellView({ cell }: { cell: Cell }) {
     if (!group.current) return
     const roll = (1 - cell.up) * (Math.PI / 2)
     group.current.visible = !cell.dead
-    group.current.position.set(cell.x, cell.y, 0)
-    group.current.rotation.set(0, 0, cell.heading)
+    const place = getSim().seen(cell)
+    group.current.position.set(place.x, place.y, 0)
+    group.current.rotation.set(0, 0, place.heading)
     group.current.children[0].rotation.x = roll
     // A small stretch when it surges or gets hit.
     const stretch = 1 + Math.min(0.14, cell.speed * 0.012) - cell.hurt * 0.12
     group.current.scale.set(cell.scale * stretch, cell.scale / Math.sqrt(stretch), cell.scale / Math.sqrt(stretch))
     const swim = Math.min(1, cell.speed / 4)
     material.uniforms.uSwim.value += (swim - material.uniforms.uSwim.value) * Math.min(1, delta * 6)
+    paddle(material, delta)
     material.uniforms.uHurt.value = cell.hurt
     const { time, player, steer, food } = getSim()
     // Eyes follow whatever matters most right now.
@@ -84,8 +86,9 @@ function Giant({ design, index }: { design: Design; index: number }) {
   useEffect(() => () => material.dispose(), [material])
   const z = -7 - index * 4
 
-  useFrame(({ clock, camera }) => {
+  useFrame(({ clock, camera }, delta) => {
     if (!group.current) return
+    paddle(material, delta)
     const t = clock.elapsedTime
     const span = 34 + index * 9
     const way = index % 2 ? -1 : 1
@@ -123,12 +126,14 @@ export function PasserView() {
     return m
   }, [design])
   useEffect(() => () => material.dispose(), [material])
-  useFrame(() => {
+  useFrame((_, delta) => {
     const { passer } = getSim().tides
     if (!group.current) return
     group.current.visible = !!passer
     if (!passer) return
-    group.current.position.set(passer.x, passer.y, -5)
+    const place = getSim().seen(passer)
+    paddle(material, delta)
+    group.current.position.set(place.x, place.y, -5)
     // Its eye finds you.
     material.uniforms.uLook.value.set(0, -0.8, 2 * passer.dir)
     group.current.rotation.set(0, passer.dir > 0 ? 0 : Math.PI, Math.sin(getSim().time * 5) * 0.05)

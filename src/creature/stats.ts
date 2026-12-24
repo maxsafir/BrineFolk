@@ -28,8 +28,10 @@ export interface Mouth extends Effects {
   bite: number
   plants: boolean
   meat: boolean
-  /** How far away it pulls plants in from. */
+  /** How far away it draws food in from. */
   pull: number
+  /** How well it holds on to living prey to drink from it, 0 for not at all. */
+  sips: number
 }
 
 export interface Stats extends Meters {
@@ -235,7 +237,8 @@ export function statsOf(design: Design): Stats {
           bite: bite * main * item.size,
           plants: item.type !== 'snapper',
           meat: item.type === 'snapper' || item.type === 'siphon',
-          pull: item.type === 'vortex' ? 2.8 * main * Math.sqrt(item.size) : 0,
+          pull: { rasp: 0, snapper: 0, siphon: 1.5, vortex: 2.8 }[item.type] * main * Math.sqrt(item.size),
+          sips: item.type === 'siphon' ? side : 0,
           ...effects,
           leech: effects.leech + (item.type === 'siphon' ? 0.25 : 0),
         })

@@ -17,12 +17,12 @@ const vertexShader = /* glsl */ `
 attribute float aSlot;
 attribute vec3 aSway, aTint;
 attribute float aPhase;
-uniform float uTime, uSwim;
+uniform float uTime, uSwim, uBeat;
 varying vec3 vRest, vObj, vRay, vNormal, vWorld, vTint, vRestNormal;
 varying float vSlot;
 uniform float uInk, uLength, uGulp;
 void main() {
-  float beat = uTime * (2.2 + uSwim * 7.0);
+  float beat = uBeat;
   vec3 p = position + aSway * sin(beat - aPhase);
   float tail = smoothstep(0.7, -1.6, p.x);
   p.y += sin(beat * 0.8 + p.x * 2.1) * (0.03 + 0.05 * uSwim) * (0.3 + tail);
@@ -278,6 +278,8 @@ export function creatureMaterial(design: Design) {
       uStrength: { value: 1 },
       uClear: { value: 0.5 },
       uSwim: { value: 0.2 },
+      /** Counts strokes. It is added up over time, so a change of pace never makes the body skip. */
+      uBeat: { value: Math.random() * 40 },
       uHurt: { value: 0 },
       uVenom: { value: 0 },
       uShock: { value: 0 },
@@ -294,6 +296,11 @@ export function creatureMaterial(design: Design) {
   })
   dress(material, design)
   return material
+}
+
+/** Moves the body's strokes on. */
+export function paddle({ uniforms }: ShaderMaterial, delta: number) {
+  uniforms.uBeat.value += delta * (2.2 + uniforms.uSwim.value * 7)
 }
 
 const LINE = 0.0042
